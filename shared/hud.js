@@ -99,6 +99,7 @@
  *             window is cut see-through while "holeWhen" is on ("hole", "holeInset", "holeRadius" as fill)
  *   segbar    effect layer; "max" segments, the first round(signal) lit (e.g. "setupLevel:engine"), "slant" px
  *   icon      image layer; a line icon from icons.js ("icon": gauge, shock, wheel, cog, stack, therm, oilcan, fuel)
+ *   mediaart  image layer; current front-screen HmiMediaState coverArt, JPEG decoded locally, rounded by "radius"
  *   arc also takes "start" and "sweep" in degrees (clockwise from 12 o'clock; negative = anticlockwise)
  *   grid      calibration: effect layer of lines every "step" px (brighter every "major" steps)
  *   gridlabels  calibration: image layer, "x/y" at every "step" px (only the labels are uploaded)
@@ -284,6 +285,7 @@ const smartTemps = require('./smart_temps');        // "showWhen": "abnormal", t
 const hudHoliday = require('./hud_holiday');
 const DemoShow = require('./demo_script');
 const Garland = require('./garland');               // the holiday light string (widget type "garland")
+const CoverArt = require('./cover_art');
 const DEMO_AMBER = [255, 176, 40];      // the DEMO tag's colour
 const CAL_LAYOUTS = { grid: true, wincal: true, mapcal: true };
 // sharing the HUD with other kit apps (Redline, issue #4): kit/runtime/hud_claim.js, from cauliflowermossgrape's kit
@@ -295,7 +297,7 @@ const CLAIM_MS = 1000;
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, swatchimg: true, nav: true, garland: true };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, nav: true, garland: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -596,6 +598,10 @@ class HudApp {
         this.claimBy = null;             // the id of another kit app holding the HUD now (hud_claim), we step aside
         this.testAt = null;              // the shift-light test's start (Date.now()), while it runs
         this.nightOn = false;            // the layout was built with the night colours (nightDim)
+        this.mediaArt = new CoverArt.CoverArtAssembler();
+        this.mediaCover = null;
+        this.mediaCoverRevision = 0;
+        this.mediaArtError = null;
 
         this.vstate = new VehicleState(this.log, () => this._guard('vehicle state', () => this._vehicleState()));
         this.cue = new ShiftCue(ctx.dataDir, this.log);
@@ -838,6 +844,7 @@ class HudApp {
             $instance: 'HMI_CID',        // the front screen (the unit names its instances; there is no "1")
             playerMetadata: (v) => this._mediaFeed('meta', v),
             trackProgress: (v) => this._mediaFeed('progress', v),
+            coverArt: (v) => this._mediaFeed('cover', v),
         };
         this.car = new Car(this.ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], extra);
         // "Play demo": this.car becomes the show's stand-in (the car's own data unless the show plays)
@@ -2568,7 +2575,22 @@ class HudApp {
     _mediaFeed(kind, v) {
         if (!v || typeof v !== 'object') return;
         if (v.sink !== undefined && v.sink !== 0 && v.sink !== 'FRONT') return;
-        const m = this.media || (this.media = { title: '', artist: '', elapsed: 0, total: 0, at: 0, moved: 0 });
+        if (kind === 'cover') {
+            const expectedTrack = this.media && this.media.trackId, track = CoverArt.trackId(v);
+            if (track !== null && expectedTrack !== null && expectedTrack !== undefined && track !== expectedTrack) return;
+            try {
+                const bytes = this.mediaArt.feed(v);
+                if (!bytes) return;
+                this.mediaCover = bytes;
+                this.mediaCoverRevision++;
+                this.mediaArtError = null;
+                this.log.info('media cover received: ' + bytes.length + ' bytes from the head unit');
+            } catch (e) {
+                this._mediaArtFailure(e);
+            }
+            return;
+        }
+        const m = this.media || (this.media = { title: '', artist: '', elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
         this.mediaLogged = (this.mediaLogged || 0) + 1;
         if (this.mediaLogged <= 6) this.log.info('media ' + kind + ': ' + JSON.stringify(v).slice(0, 300));
         if (kind === 'meta') {
@@ -2582,9 +2604,19 @@ class HudApp {
                 const rows = String(v.threeRowText).split(/[\r\n]+/).map(mediaText).filter(Boolean);
                 title = rows[0] || ''; artist = rows[1] || '';
             }
-            if (title !== m.title || artist !== m.artist) { m.elapsed = 0; m.total = 0; m.moved = 0; }
+            const track = CoverArt.trackId(v);
+            if (title !== m.title || artist !== m.artist || (track !== null && m.trackId !== null && track !== m.trackId)) {
+                m.elapsed = 0; m.total = 0; m.moved = 0;
+                this._clearMediaCover();
+            }
+            if (track !== null) m.trackId = track;
             m.title = title; m.artist = artist;
         } else {
+            const track = CoverArt.trackId(v);
+            if (track !== null && m.trackId !== null && track !== m.trackId) {
+                this._clearMediaCover();
+                m.trackId = track;
+            }
             const e = Number(v.elapsed), t = Number(v.total);
             if (!isFinite(e) || !isFinite(t) || v.hasProgress === false) { m.total = 0; return; }
             // milliseconds or seconds: a track over ~3 hours in seconds is unlikely, so a big total is ms
@@ -2592,6 +2624,21 @@ class HudApp {
             if (e / k !== m.elapsed) m.moved = Date.now();
             m.elapsed = e / k; m.total = t / k; m.at = Date.now();
         }
+    }
+
+    _clearMediaCover() {
+        this.mediaArt.reset();
+        if (this.mediaCover) {
+            this.mediaCover = null;
+            this.mediaCoverRevision++;
+        }
+    }
+
+    _mediaArtFailure(e) {
+        const message = String(e && e.message || e);
+        if (message === this.mediaArtError) return;
+        this.mediaArtError = message;
+        this.log.warn('media cover: ' + message);
     }
 
     /** Something is playing that has a title (the music panel shows it; "showWhen": "media"). */
@@ -2674,7 +2721,20 @@ class HudApp {
 
     _update(x, now, force) {
         const w = x.w;
-        if (w.type === 'atext') {
+        if (w.type === 'mediaart') {
+            if (!force && x.last === this.mediaCoverRevision) return;
+            x.last = this.mediaCoverRevision;
+            let pixels = Buffer.alloc(w.w * w.h * 4, 0);
+            if (this.mediaCover) {
+                try {
+                    pixels = CoverArt.thumbnail(this.mediaCover, w.w, w.h, w.radius === undefined ? 8 : w.radius);
+                    this.mediaArtError = null;
+                } catch (e) {
+                    this._mediaArtFailure(e);
+                }
+            }
+            this._blitDiff(x, pixels);
+        } else if (w.type === 'atext') {
             if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
             const s = this._resolve(w.text);
             if (!force && s === x.last) return;

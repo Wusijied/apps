@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 2 2026
 
+- **Cluster Themes 0.19.13:** Vector now shows the JPEG cover art supplied by the car's media source, without online lookups. The left tachometer, its labels, speed and gear move down 30 px together.
 - **Cluster Themes 0.19.12:** the Vector tachometer moves 30 px up and left to improve the view.
 
 ## Nov 28 2026

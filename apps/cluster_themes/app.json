@@ -1,14 +1,16 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Vector (with a music panel), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles) or Ribbon (with holiday editions), with shift lights, boost, temps, tyres, a G-meter and a 0-60 timer",
-  "version": "0.19.12",
+  "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Vector (with a music panel and source cover art), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles) or Ribbon (with holiday editions), with shift lights, boost, temps, tyres, a G-meter and a 0-60 timer",
+  "version": "0.19.13",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,
   "iconGlyph": "CLU",
   "shared": [
     "hud.js",
+    "cover_art.js",
+    "jpeg_decoder.js",
     "hud_text.js",
     "hud_data.js",
     "hud_themes.js",
@@ -83,7 +85,8 @@
       "_instances": "HMI_CID",
       "playerMetadata": "rs",
       "trackProgress": "rs",
-      "_optional": "now playing (title, artist, progress) in the Vector theme's music panel"
+      "coverArt": "rs",
+      "_optional": "now playing (title, artist, progress and source-provided cover art) in the Vector theme's music panel"
     },
     "de.bmw.infotainment.vehicle.TPMS": {
       "statusTyrePressure": "rs",
