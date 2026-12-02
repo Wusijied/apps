@@ -65,9 +65,9 @@ The look of the M view in the newer M cars' Live Cockpit (M3, M4, M5), for any c
 
 A race-sim style dash with angled frames and a music panel.
 
-- **Left:** a round rev counter in segments, 0 to 8000 rpm, red from your redline, with the speed and the gear inside it.
+- **Left:** a round rev counter in segments, set lower to leave more of the view clear, 0 to 8000 rpm, red from your redline, with the speed and the gear inside it.
 - **Middle:** boost, torque and power as bars. With "Show Waze map inside the theme" on, the map shows here instead.
-- **Right:** coolant, oil, fuel and boost as rings, and the music panel: the song that is playing with its title, artist and time, read from the car's own now playing. When nothing is playing, the panel shows average speed, peak boost and lateral G instead. The music panel is experimental: please tell us in an issue whether it works with your sources (radio, Bluetooth, USB, CarPlay).
+- **Right:** coolant, oil, fuel and boost as rings, and the music panel: the song that is playing with its title and artist (including Chinese characters present in the built-in font) and time, read from the car's own now playing. When nothing is playing, the panel shows average speed, peak boost and lateral G instead. The music panel is experimental: please tell us in an issue whether it works with your sources (radio, Bluetooth, USB, CarPlay).
 - **Bottom:** the clock, range and outside temperature, with BMW's own gear letter.
 
 <p align="center"><img src="../../docs/images/cluster-vector.png" width="900" alt="Vector theme"></p>

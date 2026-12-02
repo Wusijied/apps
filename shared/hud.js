@@ -349,12 +349,13 @@ const MVIEW_SPEED = { us: 200, metric: 330 };
 const VDASH_RPM = 8000;            // the Vector theme's rev counter: 0..8
 const MEDIA_IF = 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState';   // the head unit's now playing (front)
 const MEDIA_TYPES = { 1: 'ARTIST', 2: 'ALBUM', 3: 'TITLE' };
-/** A song's text for the baked fonts: accents dropped, curly quotes and dashes made plain, the rest left out. */
+/** A song's text for the baked fonts: accents dropped and curly quotes and dashes made plain; retain CJK for its fallback font. */
 function mediaText(v) {
     let t = String(v === undefined || v === null ? '' : v);
     try { t = t.normalize('NFD'); } catch (e) { /* no ICU: keep it */ }
     return t.replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
-        .replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim();
+        .replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...')
+        .replace(/[^\x20-\x7e\u3000-\u9fff\uff00-\uffef]/g, '').replace(/\s+/g, ' ').trim();
 }
 /** Seconds as m:ss. */
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)

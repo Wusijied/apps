@@ -13,9 +13,12 @@
  * Output is straight (non-premultiplied) RGBA, as cluster-render image layers take it.
  */
 const data = require('./hud_data');
+const fs = require('fs');
+const path = require('path');
 
 const loadedFonts = new Map();
 const warnedMissing = new Set();
+let cjkFont = null;
 
 function loadFont(name) {
     if (loadedFonts.has(name)) return loadedFonts.get(name);
@@ -28,11 +31,33 @@ function loadFont(name) {
     return font;
 }
 
+function loadCjkFont() {
+    if (cjkFont) return cjkFont;
+    const bundled = path.join(__dirname, 'kit', 'fonts.js');
+    const fonts = fs.existsSync(bundled) ? require('./kit/fonts') : require('../kit/runtime/fonts');
+    cjkFont = fonts.get('cjk', 48);
+    if (!cjkFont) throw new Error('the kit CJK font is missing');
+    return cjkFont;
+}
+
 function glyphOf(font, ch) {
     const g = font.metrics.glyphs[ch];
     if (g) return g;
+    const code = ch.codePointAt(0);
+    if (code >= 0x3000 && code <= 0x9fff || code >= 0xff00 && code <= 0xffef) {
+        const cjk = loadCjkFont(), cg = cjk.glyphs[code];
+        if (cg) {
+            const scale = font.metrics.size / cjk.size;
+            return {
+                x: cg[0], y: cg[1], w: Math.ceil(cg[2] * scale), h: Math.ceil(cg[3] * scale),
+                sourceW: cg[2], sourceH: cg[3], ox: cg[4] * scale,
+                advance: cg[6] * scale, alpha: cjk.alpha, sourceWidth: cjk.atlasW, scale,
+                top: font.metrics.baseline + cg[5] * scale,
+            };
+        }
+    }
     if (!warnedMissing.has(ch)) { warnedMissing.add(ch); console.warn('[hud_text] font has no glyph for ' + JSON.stringify(ch)); }
-    return font.metrics.glyphs[' '] || { x: 0, y: 0, w: 0, h: 0, ox: 0, advance: 0 };
+    return font.metrics.glyphs['?'] || font.metrics.glyphs[' '] || { x: 0, y: 0, w: 0, h: 0, ox: 0, advance: 0 };
 }
 
 /** Width in px of `text` in `fontName` with `spacing`. */
@@ -56,14 +81,16 @@ function mask(boxW, boxH, text, opts) {
         const g = glyphOf(font, ch);
         const x0 = Math.round(pen + g.ox);       // spacing can be fractional: snap each glyph to a pixel
         for (let y = 0; y < g.h; y++) {
-            const dy = y + offY;
+            const dy = Math.round((g.top || 0) + y + offY);
             if (dy < 0 || dy >= boxH) continue;
-            const srcRow = (g.y + y) * font.width + g.x;
             const dstRow = dy * boxW;
             for (let x = 0; x < g.w; x++) {
                 const dx = x0 + x;
                 if (dx < 0 || dx >= boxW) continue;
-                const a = font.alpha[srcRow + x];
+                const srcX = g.scale ? Math.min(g.sourceW - 1, Math.floor(x / g.scale)) : x;
+                const srcY = g.scale ? Math.min(g.sourceH - 1, Math.floor(y / g.scale)) : y;
+                const srcRow = (g.y + srcY) * (g.sourceWidth || font.width) + g.x;
+                const a = (g.alpha || font.alpha)[srcRow + srcX];
                 if (a > out[dstRow + dx]) out[dstRow + dx] = a; // overlapping cells: keep the stronger ink
             }
         }
