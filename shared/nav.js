@@ -32,8 +32,9 @@
  *         'transport' (dir FERRY / CAR_TRAIN: onto a ferry or a car train),
  *         'follow' (a kind not in the car's catalog: "follow the route")
  *   Not turns, skipped, so they never stand in for the next turn: points of interest, lane rows, traffic, route
- *   segments, tunnels, borders, toll gates, passive manoeuvres (straight through), speed cameras and limits,
+ *   segments, tunnels, borders, toll gates, speed cameras and limits,
  *   dangerous curves, school zones, placeholders (GAP / LOADING_INDICATOR).
+ *   Passive manoeuvres are shown as straight on, but the next real turn is promoted immediately when available.
  *   dist, unit: as the car formats them ('1' 'km', '450' 'm'); null when it gives none
  *   lanes: { lanes: [{ follow, others: [], hi, info }], rec, markers } or null
  *
@@ -138,7 +139,7 @@ function metres(m) {
  * for (eventQuery's includedTypes), but if one comes it mustn't hide the turn after it.
  */
 const SKIP = { pointOfInterest: 1, laneGuiding: 1, trafficEvent: 1, trafficFlowItem: 1, routeSegmentItem: 1, placeholderElement: 1,
-    tunnel: 1, border: 1, tollgate: 1, passiveManeuver: 1, speedLimitAssist: 1, speedLimit: 1, speedCamera: 1, speedSectionCamera: 1,
+    tunnel: 1, border: 1, tollgate: 1, speedLimitAssist: 1, speedLimit: 1, speedCamera: 1, speedSectionCamera: 1,
     dangerousCurve: 1, schoolZone: 1 };
 /** detailedGeometry when it says something (not UNDEFINED / NONE / missing). */
 function geomOf(b) { return enumOf('ManeuverGeometry', b.detailedGeometry); }
@@ -154,6 +155,12 @@ function decodeEvent(e) {
     const b = u.body, d = distOf(b);
     if (SKIP[u.kind]) return null;
     const dtd = Number(b.distanceToDestination);
+    if (u.kind === 'passiveManeuver') {
+        if (!d.dist) return null;
+        return { kind: 'turn', dir: 'STRAIGHT_ON', geom: null, exit: null, exitAngle: null, side: null,
+            flag: null, stop: null, dist: d.dist, unit: d.unit, uk: d.uk, road: roadOf(b), unreliable: b.unreliable === true,
+            dtd: isFinite(dtd) && dtd >= 0 ? dtd : null, passive: true };
+    }
     const m = { kind: null, dir: null, geom: null, exit: null, exitAngle: null, side: null, flag: null, stop: null, dist: d.dist, unit: d.unit, uk: d.uk, road: roadOf(b), unreliable: b.unreliable === true,
         dtd: isFinite(dtd) && dtd >= 0 ? dtd : null };
     switch (u.kind) {
@@ -218,6 +225,10 @@ function decodeEvents(reply) {
         const u = unionOf(body), uid = u && u.body ? Number(u.body.uid) : NaN;
         out.events.push(m); out.uids.push(isFinite(uid) ? uid : null);
     });
+    if (out.events.length >= 2 && out.events[0].passive && !out.events[1].passive) {
+        out.events.shift();
+        out.uids.shift();
+    }
     return out;
 }
 
@@ -521,7 +532,7 @@ const QUERY_MS = 1000, PROXY_RETRY_MS = 30000, CALL_BACKOFF_MS = 2000, FAILS_REC
 function eventQuery() {
     return { viewConfigs: [{
         viewport: { startPoint: { anchorPoint: { standardReferencePoint: 'CCP' }, offsets: [] }, maxElementCount: 6, endPoints: [],
-            includedTypes: ['INCLUDE_ACTIVE_MANEUVERS', 'INCLUDE_LANE_GUIDINGS', 'INCLUDE_ALONG_MAIN_ROAD', 'INCLUDE_DESTINATIONS'] },
+            includedTypes: ['INCLUDE_ACTIVE_MANEUVERS', 'INCLUDE_PASSIVE_MANEUVER_JCT', 'INCLUDE_LANE_GUIDINGS', 'INCLUDE_ALONG_MAIN_ROAD', 'INCLUDE_DESTINATIONS'] },
         options: [], minimumUpdateIntervalMs: 1000, segmentItemRasterLength: 100,
     }] };
 }

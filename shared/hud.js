@@ -2624,9 +2624,11 @@ class HudApp {
             const track = CoverArt.trackId(v);
             const metadataChanged = title !== m.title || artist !== m.artist;
             const trackChanged = track !== null && m.trackId !== null && track !== m.trackId;
+            const sameTrack = track !== null && m.trackId !== null && track === m.trackId;
+            const lyricOnlyUpdate = !trackChanged && (sameTrack || Boolean(m.artist && artist === m.artist));
             const coverMatchesTrack = Date.now() - this.mediaCoverActivityAt < 5000 &&
                 (track === null || this.mediaCoverActivityTrackId === null || this.mediaCoverActivityTrackId === track);
-            if ((trackChanged || metadataChanged) && !coverMatchesTrack) {
+            if ((trackChanged || metadataChanged) && !lyricOnlyUpdate && !coverMatchesTrack) {
                 m.elapsed = 0; m.total = 0; m.moved = 0;
                 this._clearMediaCover();
             }

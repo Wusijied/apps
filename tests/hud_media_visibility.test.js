@@ -53,6 +53,18 @@ HudApp.prototype._mediaFeed.call(hud, 'cover', {
 });
 assert.deepStrictEqual(hud.mediaCover, cover);
 
+HudApp.prototype._mediaFeed.call(hud, 'progress', { elapsed: 42, total: 180, trackId: 'new-track' });
+HudApp.prototype._mediaFeed.call(hud, 'meta', {
+    firstLineText: 'Next lyric line',
+    firstLineType: 3,
+    secondLineText: 'Artist',
+    secondLineType: 1,
+    trackId: 'new-track',
+});
+assert.strictEqual(hud.media.elapsed, 42);
+assert.strictEqual(hud.media.total, 180);
+assert.deepStrictEqual(hud.mediaCover, cover);
+
 HudApp.prototype._update.call(hud, widget, Date.now(), false);
 assert.strictEqual(widget.painted[(16 * 32 + 16) * 4 + 3], 0);
 

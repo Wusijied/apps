@@ -22,3 +22,23 @@ assert.strictEqual(view.show.src, 'dart');
 
 tracker.field('androidauto', 'projectedGuidanceActive', false, 5001);
 assert.strictEqual(tracker.view('route', 5001).show, null);
+
+const promoted = Nav.decodeEvents({
+    GuidanceEventListError: 'NO_ERROR',
+    viewContent: [{ eventsInView: [
+        { passiveManeuver: { formattedDistance: { distance: '500', unit: 'METER' } } },
+        { intersection: { direction: 'RIGHT', formattedDistance: { distance: '250', unit: 'METER' } } },
+    ] }],
+});
+assert.strictEqual(promoted.events[0].dir, 'RIGHT');
+assert.strictEqual(promoted.events[0].passive, undefined);
+
+const ongoing = Nav.decodeEvents({
+    GuidanceEventListError: 'NO_ERROR',
+    viewContent: [{ eventsInView: [
+        { passiveManeuver: { formattedDistance: { distance: '500', unit: 'METER' } } },
+        { intersection: { direction: 'RIGHT', formattedDistance: { distance: '2', unit: 'KILOMETER' } } },
+    ] }],
+});
+assert.strictEqual(ongoing.events[0].dir, 'RIGHT');
+assert.strictEqual(ongoing.events[0].passive, undefined);
