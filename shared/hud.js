@@ -361,6 +361,7 @@ function mediaText(v) {
         .replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...')
         .replace(/[^\x20-\x7e\u3000-\u9fff\uff00-\uffef]/g, '').replace(/\s+/g, ' ').trim();
 }
+function unknownAlbum(v) { return /^(?:unknown\s+album|album\s+unknown|未知专辑|未知的专辑|专辑未知)$/i.test(String(v || '').trim()); }
 /** Seconds as m:ss. */
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)
 const ROAD_DASH_M = 12;            // the Sport road: metres per dash and gap (shaders.js sdash u_road)
@@ -2610,11 +2611,16 @@ class HudApp {
             let title = '', artist = '';
             lines.forEach(([t, k]) => { if (!t) return; if (k === 'TITLE' && !title) title = t; else if (k === 'ARTIST' && !artist) artist = t; });
             if (!title) title = (lines.find(([t, k]) => t && k !== 'ARTIST' && t !== artist) || [''])[0];
+            if (unknownAlbum(title)) {
+                const replacement = lines.find(([t, k]) => t && k !== 'ARTIST' && k !== 'ALBUM' && !unknownAlbum(t));
+                if (replacement) title = replacement[0];
+            }
             if (!artist) artist = (lines.find(([t]) => t && t !== title) || [''])[0];
             if (!title && v.threeRowText) {
                 const rows = String(v.threeRowText).split(/[\r\n]+/).map(mediaText).filter(Boolean);
                 title = rows[0] || ''; artist = rows[1] || '';
             }
+            if (unknownAlbum(artist)) artist = title;
             const track = CoverArt.trackId(v);
             const metadataChanged = title !== m.title || artist !== m.artist;
             const trackChanged = track !== null && m.trackId !== null && track !== m.trackId;

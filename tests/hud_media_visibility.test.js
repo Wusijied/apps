@@ -61,6 +61,16 @@ HudApp.prototype._update.call(hud, widget, Date.now(), false);
 assert.strictEqual(widget.painted[(16 * 32 + 16) * 4 + 3], 255);
 
 HudApp.prototype._mediaFeed.call(hud, 'meta', {
+    firstLineText: 'Song title',
+    firstLineType: 3,
+    secondLineText: 'Unknown Album',
+    secondLineType: 2,
+    trackId: 'unknown-album-track',
+});
+assert.strictEqual(hud.media.title, 'Song title');
+assert.strictEqual(hud.media.artist, 'Song title');
+
+HudApp.prototype._mediaFeed.call(hud, 'meta', {
     firstLineText: 'Next song',
     firstLineType: 3,
     secondLineText: 'Artist',

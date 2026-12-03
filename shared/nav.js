@@ -446,9 +446,9 @@ function Tracker() {
         routing: routing,
         /** The next turn, with its lanes, or null. Phone turns first, then BMW's own. */
         current(now) {
-            // BMW's own turn is only sent when it changes (standing at the lights it doesn't): fresh while its
-            // guidance is active
-            const dartOk = dart && (now - dartAt <= STALE_MS || route.state === 'ACTIVE' || route.state === 2);
+            // conclusiveDart may only change at a maneuver; keep it while any confirmed route is active, including
+            // Android Auto where guidanceState can remain INACTIVE.
+            const dartOk = dart && (now - dartAt <= STALE_MS || routeSure(route));
             let m = turn && now - turnAt <= STALE_MS ? turn : dartOk ? dart : null;
             if (!m) return null;
             // lanes stay with their turn (the car may send them only when they change); rows: [], the route ending or
