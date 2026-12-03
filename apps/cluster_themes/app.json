@@ -1,8 +1,9 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Vector (with a music panel and source cover art), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles) or Ribbon (with holiday editions), with shift lights, boost, temps, tyres, navigation directions, a G-meter and a 0-60 timer",
-  "version": "0.19.14",
+  "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Vector (with a music panel and source cover art), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles) or Ribbon (with holiday editions), with shift lights, boost, temps, tyres, map turn card, destination ETA, music cover art, a G-meter and a 0-60 timer",
+  "version": "0.19.15",
+  "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,
@@ -38,7 +39,9 @@
     "hud_holiday.js",
     "garland.js",
     "nav.js",
-    "hud_nav.js"
+    "hud_nav.js",
+    "nav_eta.js",
+    "map_nav_card.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -108,7 +111,9 @@
       "guidanceState": "rs",
       "guidingProvider": "rs",
       "conclusiveDart": "rs",
-      "currentLaneGuiding": "rs"
+      "currentLaneGuiding": "rs",
+      "finalDestinationInfo": "rs",
+      "nextDestinationInfo": "rs"
     },
     "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
       "_optional": "phone navigation turns (CarPlay / Android Auto)",
@@ -118,9 +123,10 @@
       ]
     },
     "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
-      "_optional": "phone navigation lanes",
+      "_optional": "phone navigation lanes and destination ETA",
       "_instances": "Main_Instance",
-      "currentLaneGuiding": "rs"
+      "currentLaneGuiding": "rs",
+      "waypoints": "rs"
     },
     "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
       "_optional": "whether CarPlay is guiding",
@@ -1430,6 +1436,7 @@
       "status": "/run/waze-on-cluster/status.json",
       "control": "/dev/shm/waze-on-cluster/ctl.sock"
     },
+    "mapEta": true,
     "_comment": "target panel: the whole 1920x720 instrument cluster, drawn over BMW's gauges. socketPath: cluster-render's documented default. utcOffsetMinutes: as in HUD Widgets (the clock box). tankLitres: the fuel gauge's full mark (the car sends litres, not the tank size; a G01 X3 holds 65). engine: the peak crank torque (Nm) and power (kW) the {{torquePct}} and {{powerPct}} tokens count from (an M40i: 500 Nm, 285 kW / 382 hp).",
     "dme": {
       "comment": "Boost from the engine unit (DME, ecu 18) over read-only UDS 0x22, only while the sport display sends no boost and a boost readout is shown. Absolute kPa, the outside air pressure (baro) is subtracted. Candidates tried in order, the first plausible one wins. From cauliflowermossgrape's car_vitals (MIT). Intake air temperature the same way (config.dme.intake, every 2 s, only while an intake readout shows); candidates from cruzen991/Cluster's signal table (MIT), unverified on this car.",

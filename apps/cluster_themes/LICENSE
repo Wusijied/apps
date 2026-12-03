@@ -1,7 +1,8 @@
 
 This file contains the complete Apache License 2.0 text for the vendored
-JPEG decoder in shared/jpeg_decoder.js. The app's own source is licensed under
-the repository's MIT License.
+JPEG decoder in shared/jpeg_decoder.js. Cluster Themes is licensed under
+GPL-3.0-only; see COPYING. This Apache-licensed component remains under its
+original license.
 
                                  Apache License
                            Version 2.0, January 2004

@@ -994,7 +994,7 @@
       "h": 137,
       "color": "fg",
       "align": "left",
-      "card": true,
+      "mapCard": true,
       "showWhen": "mapUp"
     },
     {
@@ -1006,11 +1006,24 @@
       "y": 560,
       "w": 220,
       "h": 30,
-      "text": "ETA --",
+      "text": "ETA {{navEta}}",
       "font": "small",
       "color": "fg",
       "align": "center",
       "showWhen": "mapUp"
+    },
+    {
+      "id": "map_media_cover",
+      "type": "mediaart",
+      "class": "overlay",
+      "z": 6,
+      "x": 1125,
+      "y": 438,
+      "w": 116,
+      "h": 116,
+      "radius": 10,
+      "own": true,
+      "showWhen": "mapMedia"
     }
   ]
 }

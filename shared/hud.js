@@ -99,7 +99,8 @@
  *             window is cut see-through while "holeWhen" is on ("hole", "holeInset", "holeRadius" as fill)
  *   segbar    effect layer; "max" segments, the first round(signal) lit (e.g. "setupLevel:engine"), "slant" px
  *   icon      image layer; a line icon from icons.js ("icon": gauge, shock, wheel, cog, stack, therm, oilcan, fuel)
- *   mediaart  image layer; current front-screen HmiMediaState coverArt, JPEG decoded locally, rounded by "radius"
+ *   mediaart  image layer; current front-screen HmiMediaState coverArt, JPEG decoded locally, rounded by "radius";
+ *             showWhen "mapMedia" means the Waze map is open and a titled track is playing
  *   arc also takes "start" and "sweep" in degrees (clockwise from 12 o'clock; negative = anticlockwise)
  *   grid      calibration: effect layer of lines every "step" px (brighter every "major" steps)
  *   gridlabels  calibration: image layer, "x/y" at every "step" px (only the labels are uploaded)
@@ -152,16 +153,17 @@
  *             "holidays": true is drawn in "<theme>_<holiday>" while one is on.
  *   nav       image layer, always its own (never packed): turn-by-turn directions, Redline's (cauliflowermossgrape/
  *             idrive7-apps, MIT; shared/nav.js reads BMW's guidance service, shared/hud_nav.js draws the 200x76 picture:
- *             arrow, distance, street or lanes, "then", roundabouts). The picture is always 200x76; the widget's w / h
- *             place it (a smaller box scales it down, bilinear). Drawn in role "color" (fg), right-aligned ("align":
- *             "left": from its left edge, beside something on its right). Redrawn only when what it
- *             shows changes (the distance counting down sends only the changed rect), see-through while there is no
+ *             arrow, distance, street or lanes, "then", roundabouts). A normal widget scales that picture to w / h;
+ *             "mapCard": true uses the widget's native size and Cluster Themes' GPL map_nav_card.js renderer. Drawn in
+ *             role "color" (fg), right-aligned by default; "align": "left" starts at its left edge. Redrawn only when
+ *             what it shows changes (the distance counting down sends only the changed rect), see-through while there is no
  *             fresh turn. The setting "navDirections": route (while a route runs), near (under 1 km, or lanes), off (no
  *             layer: the layouts toggle it with "!navDirections=off"). Redline's safety rules hold: no turn older than
  *             3 s, a reply asked before a route change is dropped, no arrow while two phones claim a route, a direction
  *             the car's catalog doesn't name is a dot (never a guessed arrow), BMW's event list is asked once a second
  *             only while a route runs and a nav widget is up with the directions on, with a back-off after failures.
- *             nav.js and hud_nav.js are loaded only when a layout has a nav widget (Cluster Themes never does).
+ *             nav.js and hud_nav.js are loaded only when a layout has a nav widget; Cluster Themes also loads nav_eta.js
+ *             for BMW's finalDestinationInfo / waypoints when config.mapEta is true.
  *             Proven by Redline with CarPlay / Apple Maps only; Waze over CarPlay sends the car no turns.
  *             Any text or badge with "navHide": true is drawn empty while the nav widget shows a turn (a layout with no
  *             free corner puts the directions over something less needed then).
@@ -202,9 +204,9 @@
  * Text "showWhen": "abnormal" (or "abnormal:oil" / "abnormal:coolant" on a plain label): empty while that temperature is
  *   normal and the setting "smartTemps" is on; temperature values take their band's colour, outside blue at 3 C and
  *   under (smart_temps.js).
- * Text "showWhen": "media" / "!media" (something with a title is playing, HmiMediaState, or not) and "mapUp" / "!mapUp"
- *   (the Waze map shows inside the theme): empty otherwise, without a rebuild. Text "ellipsis": true: a text wider than
- *   the box is cut to fit, ending in "...".
+ * Text "showWhen": "media" / "!media" (something with a title is playing, HmiMediaState, or not), "mapUp" / "!mapUp"
+ *   (the Waze map shows inside the theme), or "mapMedia" (both): empty otherwise, without a rebuild. Text "ellipsis":
+ *   true: a text wider than the box is cut to fit, ending in "...".
  * Switch-off guard (vehicle_state.js): no new layer while BMW's vehicle state is off / switching on / off, the layers
  *   dropped at 12 or 5 and under, built again when the car is on.
  * HUD holiday colours (shared/hud_holiday.js, the "holiday" setting on the HUD target): the theme's accents in the holiday's
@@ -1111,6 +1113,7 @@ class HudApp {
         this.stallTimers.forEach((t) => clearTimeout(t)); this.stallTimers.clear();
         if (this.waze) this._guard('waze stop', () => this.waze.stop());
         if (this.directions) this._guard('directions stop', () => this.directions.stop());
+        if (this.navEta) this._guard('navigation ETA stop', () => this.navEta.stop());
         this._guard('screen stop', () => this.screen.stop());
         this.clients.forEach((c) => c.close());
         this.atlases.clear();
@@ -1803,6 +1806,7 @@ class HudApp {
             case 'mediaArtist': return this._mediaOn() ? this.media.artist : '';
             case 'mediaElapsed': { const e = this._mediaElapsed(); return e === null ? '' : clockOf(e); }
             case 'mediaLeft': { const e = this._mediaElapsed(); return e === null ? '' : '-' + clockOf(this.media.total - e); }
+            case 'navEta': return this.navEta ? this.navEta.text((at) => this._etaOffset(at)) : '--';
             case 'speed2': { const v = this._raw('speed'); return fix(isNum(v) ? (us ? v : v * 0.621371) : v, 0); }   // the other unit
             case 'u:speed2Lc': return us ? 'km/h' : 'mph';
             case 'u:speed2': return us ? 'KM/H' : 'MPH';
@@ -2659,6 +2663,7 @@ class HudApp {
         if (sw === '!media') return !this._mediaOn();
         if (sw === 'mapUp') return this.setting('mapUp') === true;
         if (sw === '!mapUp') return this.setting('mapUp') !== true;
+        if (sw === 'mapMedia') return this.setting('mapUp') === true && this._mediaOn();
         return true;
     }
 
@@ -2722,10 +2727,11 @@ class HudApp {
     _update(x, now, force) {
         const w = x.w;
         if (w.type === 'mediaart') {
-            if (!force && x.last === this.mediaCoverRevision) return;
-            x.last = this.mediaCoverRevision;
+            const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
+            if (!force && x.last === key) return;
+            x.last = key;
             let pixels = Buffer.alloc(w.w * w.h * 4, 0);
-            if (this.mediaCover) {
+            if (visible && this.mediaCover) {
                 try {
                     pixels = CoverArt.thumbnail(this.mediaCover, w.w, w.h, w.radius === undefined ? 8 : w.radius);
                     this.mediaArtError = null;
@@ -3026,18 +3032,30 @@ class HudApp {
             const shown = () => this.widgets.some((x) => x.w.type === 'nav' && this._shownNow(x.w));
             this.directions = this._navMods().Nav.start(this.ctx, this.log, { wanted: () => this._navMode() !== 'off' && shown() });
         }
+        if (this.config.mapEta === true && !this.navEta) {
+            this.navEta = require('./nav_eta').start(this.ctx, this.log, () => !!(this.directions && this.directions.routing()));
+        }
         return this.directions;
     }
     /** "navDirections": 'route' (the default), 'near' or 'off'. */
     _navMode() { const m = this.setting('navDirections'); return m === 'off' || m === 'near' ? m : 'route'; }
+    _etaOffset(at) {
+        const setting = this.ctx.settings.item('timeZone') ? this.setting('timeZone') : TZ_AUTO;
+        const offset = tz.offset(setting, at);
+        return isNum(offset) ? offset : this.config.utcOffsetMinutes;
+    }
     /** The nav widget's image: the picture's own size, scaled into the widget's box when that is another size. */
     _navImage(w) {
+        if (w.mapCard === true) return { iw: w.w, ih: w.h, sampling: 'nearest' };
         const P = this._navMods().Pic;
         return { iw: P.NW, ih: P.NH, sampling: w.w === P.NW && w.h === P.NH ? 'nearest' : 'bilinear' };
     }
     _navCreate(x) {
         const M = this._navMods();
-        x.cv = new M.Canvas(M.Pic.NW, M.Pic.NH);
+        x.navPicture = x.w.mapCard === true ? require('./map_nav_card') : M.Pic;
+        x.imageW = x.w.mapCard === true ? x.w.w : M.Pic.NW;
+        x.imageH = x.w.mapCard === true ? x.w.h : M.Pic.NH;
+        x.cv = new M.Canvas(x.imageW, x.imageH);
         this._navSource();
     }
     /** At most every TEXT_MS: what to show now; the picture redrawn only when that changed, only the changed rect sent. */
@@ -3045,16 +3063,19 @@ class HudApp {
         if (!force && now - x.lastPaint < TEXT_MS) return;
         x.lastPaint = now;
         const M = this._navMods(), v = this._navSource().view(this._navMode()), m = this._shownNow(x.w) && v && v.show;
-        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right', card: x.w.card === true };
+        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right',
+            width: x.imageW, height: x.imageH, card: x.w.card === true };
         this.navShown = !!m;
-        const key = m ? M.Pic.navKey(m, opts) : '';
+        const P = x.navPicture || M.Pic;
+        const key = m ? P.navKey(m, opts) : '';
         if (!force && key === x.last) return;
         x.last = key;
-        M.Pic.drawNav(x.cv, m || null, opts);
+        if (x.w.mapCard === true) P.draw(x.cv, m || null, opts);
+        else P.drawNav(x.cv, m || null, opts);
         const buf = Buffer.from(x.cv.d), was = x.px;
         x.px = buf;
         if (!was) { x.c.pixels(x.ref, null, buf); return; }
-        const c = changes(was, buf, M.Pic.NW, M.Pic.NH);
+        const c = changes(was, buf, x.imageW, x.imageH);
         if (c) x.c.pixels(x.ref, [c.rect], c.px);
     }
 

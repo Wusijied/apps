@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 3 2026
+
+- **Cluster Themes 0.19.15:** the five map layouts now draw a full-resolution turn card, show the car's destination ETA (from its ETA or remaining travel-time signal), and overlay the active music cover. Adapted the renderer and ETA tracking from Hyperionism/idrive7-cockpit-plus; Cluster Themes is now GPL-3.0-only. Not yet tested on a car; Amap over Android Auto depends on the car supplying the required signals.
+
 ## Dec 2 2026
 
 - **Cluster Themes 0.19.13:** Vector now shows the JPEG cover art supplied by the car's media source, without online lookups. The left tachometer, its labels, speed and gear move down 30 px together.

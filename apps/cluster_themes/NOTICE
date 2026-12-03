@@ -1,7 +1,11 @@
 Cluster Themes - third-party notices
 =====================================
 
-The app's own code is MIT, Copyright (c) 2026 bimmer-lab (LICENSE in the repository).
+Starting with version 0.19.15, Cluster Themes as a whole is distributed under
+GPL-3.0-only (see COPYING). Its original MIT-licensed code remains under its
+original terms. The root repository's MIT license does not replace this app's
+GPL-3.0-only license.
+
 Besides its own code, the app ships with:
 
 1. cauliflowermossgrape's MGU App Kit (kit/ in the package): MIT,
@@ -49,6 +53,11 @@ Besides its own code, the app ships with:
 9. shared/jpeg_decoder.js includes the JPEG decoder from jpeg-js 0.4.4. The decoder source is Copyright 2011 notmasteryet,
    under Apache License 2.0 (the complete text is in LICENSE). The jpeg-js package's BSD 3-Clause notice and disclaimer
    are reproduced below.
+
+10. shared/nav_eta.js and shared/map_nav_card.js are adapted from
+    Hyperionism/idrive7-cockpit-plus (nav_tracker.js and hud_nav_renderer.js):
+    https://github.com/Hyperionism/idrive7-cockpit-plus
+    GPL-3.0-only. Modified for Cluster Themes on 2026-12-03; see COPYING.
 
 ----------------------------------------------------------------------------------------------
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
