@@ -22,6 +22,12 @@ const cv = new Canvas(360, 137);
 Card.draw(cv, Nav.SAMPLE, { color: [255, 255, 255], align: 'left', width: 360, height: 137 });
 assert(cv.d[(5 * cv.w + 180) * 4 + 3] > 0);
 
+const left = new Canvas(360, 137);
+const sampleLeft = Object.assign({}, Nav.SAMPLE, { dir: 'LEFT' });
+Card.draw(left, sampleLeft, { color: [255, 255, 255], width: 360, height: 137 });
+assert.notDeepStrictEqual(left.d, cv.d);
+assert.notStrictEqual(Card.navKey(sampleLeft, {}), Card.navKey(Nav.SAMPLE, {}));
+
 const blank = new Canvas(360, 137);
 Card.draw(blank, null, { color: [255, 255, 255], width: 360, height: 137 });
 assert.strictEqual(blank.d[(5 * blank.w + 180) * 4 + 3], 0);

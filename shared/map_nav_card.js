@@ -22,9 +22,9 @@ function turnName(m) {
     if (m.kind === 'roundabout') return m.exit ? 'ROUNDABOUT · EXIT ' + m.exit : 'ROUNDABOUT';
     if (m.kind === 'destination') return m.flag === false ? 'STOP ' + (m.stop || '') : 'DESTINATION';
     const names = {
-        STRAIGHT_ON: 'STRAIGHT', LEFT: 'LEFT', SLIGHT_LEFT: 'SLIGHT LEFT', HARD_LEFT: 'HARD LEFT',
-        RIGHT: 'RIGHT', SLIGHT_RIGHT: 'SLIGHT RIGHT', HARD_RIGHT: 'HARD RIGHT',
-        UTURN_LEFT: 'U-TURN LEFT', UTURN_RIGHT: 'U-TURN RIGHT', FORK_LEFT: 'KEEP LEFT', FORK_RIGHT: 'KEEP RIGHT',
+        STRAIGHT_ON: 'GO STRAIGHT', LEFT: 'TURN LEFT', SLIGHT_LEFT: 'SLIGHT LEFT', HARD_LEFT: 'HARD LEFT',
+        RIGHT: 'TURN RIGHT', SLIGHT_RIGHT: 'SLIGHT RIGHT', HARD_RIGHT: 'HARD RIGHT',
+        UTURN_LEFT: 'MAKE U-TURN', UTURN_RIGHT: 'MAKE U-TURN', FORK_LEFT: 'KEEP LEFT', FORK_RIGHT: 'KEEP RIGHT',
         BRANCH_LEFT: 'BRANCH LEFT', BRANCH_RIGHT: 'BRANCH RIGHT',
     };
     return names[m.dir] || 'FOLLOW THE ROUTE';
@@ -50,26 +50,28 @@ function draw(cv, m, options) {
     cv.strokeRoundRect(1.5, 1.5, w - 3, h - 3, 14, 1.5, [col[0], col[1], col[2], 170]);
     cv.roundRect(14, 18, 4, h - 36, 2, col);
 
-    const title = Nav.foldText(m.road) || turnName(m);
+    const road = Nav.foldText(m.road);
     cv.text('NEXT TURN', 29, 27, 12, dim, TEXT);
-    cv.text(fit(cv, title, 19, w - 46, ROAD), 29, 51, 19, col, ROAD);
-    Nav.drawArrow(cv, m, 72, 94, 0.78, col, dim);
+    const instruction = turnName(m);
+    cv.text(fit(cv, instruction, 20, w - 46, TEXT), 29, 53, 20, col, TEXT);
+    if (road && road !== instruction) cv.text(fit(cv, road, 15, w - 46, ROAD), 29, 73, 15, dim, ROAD);
+    Nav.drawArrow(cv, m, 72, 105, 0.68, col, dim);
 
     const dist = m.dist ? String(m.dist) : '--';
     const unit = m.unit || '';
-    let size = 46;
+    let size = 42;
     while (size > 30 && cv.textWidth(dist, size, TEXT) > w - 156) size -= 2;
     const dx = 122;
-    const dw = cv.text(dist, dx, 105, size, col, TEXT);
-    if (unit) cv.text(unit, dx + dw + 8, 102, 19, dim, TEXT);
+    const dw = cv.text(dist, dx, 112, size, col, TEXT);
+    if (unit) cv.text(unit, dx + dw + 8, 109, 17, dim, TEXT);
 
     if (m.lanes && Array.isArray(m.lanes.lanes) && m.lanes.lanes.length) {
         const lanes = Nav.laneWindow(m.lanes).lanes;
         const cell = Math.min(42, (w - dx - 20) / lanes.length);
         const start = dx + (w - dx - cell * lanes.length) / 2;
-        lanes.forEach((lane, i) => Nav.drawLaneArrows(cv, lane, start + cell * (i + 0.5), 122, 0.7, col, dim));
+        lanes.forEach((lane, i) => Nav.drawLaneArrows(cv, lane, start + cell * (i + 0.5), 126, 0.7, col, dim));
     } else if (m.then) {
-        cv.text(fit(cv, 'THEN ' + turnName(m.then), 13, w - dx - 18, TEXT), dx, 128, 13, dim, TEXT);
+        cv.text(fit(cv, 'THEN ' + turnName(m.then), 12, w - dx - 18, TEXT), dx, 132, 12, dim, TEXT);
     }
     return { x: 29, y: 51, w: w - 46, h };
 }

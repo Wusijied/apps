@@ -822,7 +822,7 @@
       "w": 220,
       "h": 30,
       "text": "ETA {{navEta}}",
-      "font": "small",
+      "font": "s_label",
       "color": "fg",
       "align": "center",
       "showWhen": "mapUp"
