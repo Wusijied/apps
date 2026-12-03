@@ -123,9 +123,39 @@ Calm and premium. One ribbon of light runs along under the top edge of the clust
 <p align="center"><img src="../../docs/images/cluster-ribbon.png" width="900" alt="Ribbon theme"></p>
 <p align="center"><img src="../../docs/images/cluster-ribbon-christmas.png" width="900" alt="Ribbon theme, Christmas edition"></p>
 
-Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
+### Apex
 
-More themes are on the way.
+A mid-engine supercar-style needle dash with a round rev counter, red glow, configurable left gauges and a G-meter.
+
+### Veloce
+
+An Italian supercar-style dash with a wide, tiled rev arc, hex-cell background and stepped gauges along the sides.
+
+### Circuit
+
+A three-dial layout with a prominent red rev band, selectable dial colours and a configurable right dial.
+
+### Aero
+
+A clean high-performance dash with a curved rev rail, navy panels and a configurable background.
+
+### Vetro
+
+A round rev dial under glass, with an x-ray car and tyre readouts; settings include a lit rev ladder and dial colours. The optional engine-tuning panel from upstream is not included.
+
+### Hexa
+
+A glass rev arc over a cyan-lit hex floor, with power, torque, fuel and temperature panels.
+
+### Giallo
+
+A hooded, configurable-colour rev dial between two pods, with optional map, media and plug-in hybrid battery panels; electric range is a rough estimate based on charge.
+
+### Rosso
+
+A glowing round rev counter between two lens-shaped panels on red carbon, with animated gear changes and selectable backgrounds.
+
+Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
 
 ## Off and drive modes
 
@@ -140,7 +170,6 @@ More themes are on the way.
 - **Theme**, and one per drive mode.
 - **Readouts:** pick which car sensor each GT3, M, Track, Drag, Rally, Retro 80s or Dyno readout shows (speed, rpm, boost, temperatures, tyres, fuel, g, power and more). Plug-in hybrids can also show **Hybrid battery**, the high-voltage battery's charge in % (not yet checked on a hybrid).
 - **Show Waze map inside the theme:** GT3, Sport, M, M view and Vector open a window in the middle and Waze's map shows in it, above BMW's own map view, so nothing shows twice. When the map goes away the theme fills back in. Needs robertnisipeanu's Maps on cluster (its waze-on-cluster part 0.14.5 or newer) with cluster-render 0.8.2 or newer; turning it off gives Waze its usual place back.
-- **Directions on the map:** the same five map layouts show a full-resolution next-turn card near the top and `到达时间 HH:mm` at the bottom. If BMW only supplies remaining travel time, the arrival time uses that navigation estimate and the selected time zone; it does not estimate from vehicle speed. Phone-navigation support depends on what the connected app sends; Amap via Android Auto has not been verified.
 - **Music cover on the map:** when the Waze map is open and cover art is received from the car, the album image appears in the lower-right corner of the map window. It does not depend on receiving track-title metadata first. The existing Vector music panel continues to show its own cover; if the source reports "Unknown Album" while a song title is available, the title is shown instead.
 - **Badge:** the model name, like "BMW X3 M40i", as text in the theme's font (GT3 top left, Sport, M and Minimal top centre, where BMW puts its own). Off by default.
 - **Warnings:** oil, coolant and boost limits. A readout over its limit flashes red (oil 130°C and coolant 115°C by default, boost off).

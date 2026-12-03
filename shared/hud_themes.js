@@ -86,6 +86,117 @@ const THEMES = {
         bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 135, 148, 255], head: [226, 228, 232, 255],
         ink: [12, 12, 14, 255], accent: [242, 31, 36, 255], well: [0, 0, 0, 255], faint: [96, 104, 118, 255],
     },
+    // Supercar (layout supercar.json): a virtual-cockpit look, white numbers on black, red drive mode and fuel / oil rings.
+    supercar: {
+        name: 'Supercar',
+        fg: [240, 242, 246, 255], dim: [150, 156, 166, 255], track: [44, 46, 52, 255], arc: [240, 242, 246, 255],
+        glow: 0, stripe: false,
+        bar: { low: [240, 242, 246], mid: [240, 242, 246], high: [230, 24, 32], midAt: 'shift' },
+        rev: { from: [230, 24, 32], to: [230, 24, 32] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [120, 126, 138, 255], head: [226, 228, 232, 255],
+        ink: [12, 12, 14, 255], accent: [230, 24, 32, 255], well: [0, 0, 0, 255], faint: [96, 104, 118, 255],
+    },
+    // Apex (layout apex.json, tools/gen_apex.py): a needle dash, red-glow side panels on carbon, orange-red labels.
+    apex: {
+        name: 'Apex',
+        fg: [242, 243, 246, 255], dim: [150, 152, 160, 255], track: [44, 44, 50, 255], arc: [242, 243, 246, 255],
+        glow: 0, stripe: false,
+        bar: { low: [242, 243, 246], mid: [242, 243, 246], high: [238, 24, 26], midAt: 'shift' },
+        rev: { from: [238, 24, 26], to: [238, 24, 26] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 130, 138, 255], head: [226, 228, 232, 255],
+        ink: [12, 12, 14, 255], accent: [255, 92, 58, 255], well: [0, 0, 0, 255], faint: [96, 100, 110, 255],
+        hot: [238, 24, 26, 255],
+    },
+    // Aero (layout aero.json, tools/gen_aero.py): a British hypercar style, a silver rev rail on deep navy, orange accents.
+    aero: {
+        name: 'Aero',
+        fg: [240, 241, 244, 255], dim: [170, 174, 184, 255], track: [44, 44, 50, 255], arc: [240, 241, 244, 255],
+        glow: 0, stripe: false,
+        bar: { low: [240, 241, 244], mid: [240, 241, 244], high: [235, 40, 38], midAt: 'shift' },
+        rev: { from: [235, 40, 38], to: [235, 40, 38] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 130, 138, 255], head: [226, 228, 232, 255],
+        ink: [12, 12, 14, 255], accent: [255, 122, 26, 255], well: [0, 0, 0, 255], faint: [96, 100, 110, 255],
+        hot: [235, 42, 40, 255], cool: [70, 150, 255, 255], num: [132, 138, 150, 255], numRed: [150, 28, 28, 255],
+        sub: [150, 152, 160, 255], shade: [0, 0, 0, 200],
+    },
+    // Circuit (layout circuit.json, tools/gen_circuit.py): a German track-car style, round dials with red number bands
+    // on carbon, white type, blue tyre temperatures.
+    circuit: {
+        name: 'Circuit',
+        fg: [242, 243, 246, 255], dim: [170, 172, 180, 255], track: [44, 44, 50, 255], arc: [242, 243, 246, 255],
+        glow: 0, stripe: false,
+        bar: { low: [242, 243, 246], mid: [242, 243, 246], high: [238, 24, 26], midAt: 'shift' },
+        rev: { from: [238, 24, 26], to: [238, 24, 26] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 130, 138, 255], head: [226, 228, 232, 255],
+        ink: [12, 12, 14, 255], accent: [255, 92, 58, 255], well: [0, 0, 0, 255], faint: [96, 100, 110, 255],
+        hot: [235, 40, 45, 255], cool: [70, 170, 245, 255],
+    },
+    // Vetro (layout vetro.json, tools/gen_vetro.py): an Italian GT style, a round dial under glass on a perforated floor,
+    // blue glass panels round it; off-white type (no pure white), silver numbers, amber fuel and drive mode.
+    vetro: {
+        name: 'Vetro',
+        fg: [240, 241, 244, 255], dim: [200, 206, 216, 255], track: [44, 44, 50, 255], arc: [240, 241, 244, 255],
+        glow: 0.85, stripe: false,
+        bar: { low: [240, 241, 244], mid: [240, 241, 244], high: [235, 36, 30], midAt: 'shift' },
+        rev: { from: [235, 36, 30], to: [235, 36, 30] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 130, 138, 255], head: [225, 230, 238, 255],
+        ink: [12, 12, 14, 255], accent: [255, 176, 44, 255], well: [0, 0, 0, 255], faint: [96, 100, 110, 255],
+        hot: [240, 60, 50, 255], cool: [120, 180, 255, 255],
+        num: [246, 247, 250, 255], numLow: [158, 162, 172, 255],          // the silver numbers, light to dark down
+        numRed: [240, 44, 36, 255], numRedLow: [175, 26, 22, 255],
+        numDark: [108, 120, 142, 255], numDarkLow: [52, 58, 72, 255],     // on the yellow face: blue-grey metal
+        numBlack: [30, 30, 34, 255], numBlackLow: [8, 8, 10, 255],         // the red face's redline number
+        shade: [0, 0, 0, 210],
+    },
+    // Giallo (layout giallo.json, tools/gen_giallo.py): a hooded rev counter (its face yellow, red, silver or gunmetal) between
+    // two round pods; white type, gold accents. The numbers per face: ink (dark) or white, the redline's red or ink.
+    giallo: {
+        name: 'Giallo',
+        fg: [240, 240, 244, 255], dim: [200, 200, 206, 255], track: [38, 38, 42, 255], arc: [240, 240, 244, 255],
+        glow: 0.85, stripe: false,
+        bar: { low: [255, 188, 22], mid: [255, 188, 22], high: [230, 34, 28], midAt: 'shift' },
+        rev: { from: [230, 34, 28], to: [230, 34, 28] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [255, 188, 22, 255], head: [236, 236, 240, 255],
+        ink: [22, 18, 10, 255], accent: [255, 188, 22, 255], well: [0, 0, 0, 255], faint: [150, 150, 156, 255],
+        hot: [230, 34, 28, 255], cool: [255, 188, 22, 255],
+        gold: [255, 228, 130, 255], goldDeep: [240, 164, 12, 255],
+        numRed: [150, 20, 14, 255], numRedB: [215, 26, 18, 255], numWhite: [240, 240, 244, 255],
+    },
+    // Rosso (layout rosso.json, tools/gen_rosso.py): a round rev counter with the gear in its middle and a glow from under
+    // it to the revs, between two lens-shaped panels on red carbon; white type, grey labels, red accents.
+    rosso: {
+        name: 'Rosso',
+        fg: [246, 246, 248, 255], dim: [150, 148, 150, 255], track: [122, 64, 62, 255], arc: [246, 246, 248, 255],
+        glow: 0.85, stripe: false,
+        bar: { low: [230, 34, 30], mid: [230, 34, 30], high: [255, 60, 44], midAt: 'shift' },
+        rev: { from: [230, 34, 30], to: [230, 34, 30] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [205, 205, 208, 255], head: [246, 246, 248, 255],
+        ink: [14, 13, 13, 255], accent: [230, 34, 30, 255], well: [0, 0, 0, 255], faint: [150, 148, 150, 255],
+        hot: [255, 60, 44, 255], cool: [200, 200, 206, 255], icon: [236, 236, 238, 255],
+    },
+    // Hexa (layout hexa.json, tools/gen_hexa.py): a glass rev arc over a floor of lit hex tiles, cyan-framed glass gauges
+    // either side; white type, cyan icons and units, a red gear.
+    hexa: {
+        name: 'Hexa',
+        fg: [240, 244, 250, 255], dim: [225, 232, 242, 255], track: [44, 62, 88, 255], arc: [240, 244, 250, 255],
+        glow: 0.85, stripe: false,
+        bar: { low: [70, 185, 255], mid: [240, 244, 250], high: [240, 40, 40], midAt: 'shift' },
+        rev: { from: [240, 40, 40], to: [240, 40, 40] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [70, 175, 255, 255], head: [240, 244, 250, 255],
+        ink: [10, 4, 6, 255], accent: [70, 185, 255, 255], well: [0, 0, 0, 255], faint: [96, 110, 130, 255],
+        hot: [240, 34, 40, 255], cool: [70, 185, 255, 255], numRed: [240, 40, 40, 255],
+    },
+    // Veloce (layout veloce.json, tools/gen_veloce.py): an Italian supercar style, silver arc blocks on hex cells, red accents.
+    veloce: {
+        name: 'Veloce',
+        fg: [240, 241, 244, 255], dim: [150, 152, 160, 255], track: [44, 44, 50, 255], arc: [240, 241, 244, 255],
+        glow: 0, stripe: false,
+        bar: { low: [240, 241, 244], mid: [240, 241, 244], high: [242, 26, 26], midAt: 'shift' },
+        rev: { from: [242, 26, 26], to: [242, 26, 26] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [128, 130, 138, 255], head: [226, 228, 232, 255],
+        ink: [20, 20, 24, 255], accent: [242, 40, 36, 255], well: [0, 0, 0, 255], faint: [96, 100, 110, 255],
+        hot: [242, 26, 26, 255],
+    },
     // Minimal (layout minimal.json): white on black, nothing but the speed, the gear and a fuel line.
     minimal: {
         name: 'Minimal',

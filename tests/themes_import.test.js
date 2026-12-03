@@ -1,0 +1,61 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const Module = require('module');
+const path = require('path');
+const shaders = require('../shared/shaders');
+const load = Module._load;
+Module._load = function (request, parent, isMain) {
+    if (request === './kit/pack' && parent && parent.filename.endsWith('/shared/hud_data.js')) return { open: () => ({ json: () => ({}) }) };
+    return load.call(this, request, parent, isMain);
+};
+let Layouts;
+try {
+    Layouts = require('../shared/layouts');
+} finally {
+    Module._load = load;
+}
+
+const appDir = path.join(__dirname, '../apps/cluster_themes');
+const hudDir = path.join(appDir, 'hud');
+const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
+const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'veloce', 'vetro'];
+const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'nav', 'garland']);
+const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
+const tokenSource = hudSource.slice(hudSource.indexOf('    _token(tok)'), hudSource.indexOf('    _tankLitres()', hudSource.indexOf('    _token(tok)')));
+const tokenCases = new Set(Array.from(tokenSource.matchAll(/case '([^']+)'/g), (match) => match[1]));
+const tokenPrefixes = ['slot', 'tyreP:', 'tyreT:', 'spd:', 'temp:', 'setup:', 'signal:'];
+const settingSource = hudSource.slice(hudSource.indexOf('    setting(key)'), hudSource.indexOf('    _setupVehicleData'));
+const settingKeys = new Set(app.settings.map((setting) => setting.key));
+const specialSettings = ['mapUp', 'mapHere', 'uTemp', 'uPress', 'left0', 'left1', 'vetroRight'];
+const validator = Object.create(Layouts.prototype);
+validator.size = [1920, 720];
+
+assert(app.shared.includes('car_top.js'));
+specialSettings.forEach((key) => assert(settingSource.includes("'" + key + "'"), 'missing runtime setting ' + key));
+themes.forEach((name) => {
+    const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
+    validator._validate(layout, name);
+
+    const preview = JSON.parse(fs.readFileSync(path.join(hudDir, 'previews', name + '.json'), 'utf8'));
+    assert(preview.big && preview.small, name + ' should have both preview sizes');
+    const tokens = new Set();
+    layout.widgets.forEach((widget) => {
+        if (!imageTypes.has(widget.type)) assert(shaders[widget.type], name + ' needs shader ' + widget.type);
+        if (widget.font) assert(fs.existsSync(path.join(hudDir, 'fonts', widget.font + '.json')), name + ' needs font ' + widget.font);
+        assert(!['map_turn', 'map_eta'].includes(widget.id), name + ' should not show navigation prompts or ETA');
+        if (typeof widget.text === 'string') Array.from(widget.text.matchAll(/\{\{([^}]+)\}\}/g), (match) => tokens.add(match[1]));
+        (widget.toggle || '').split('&').filter(Boolean).forEach((part) => {
+            const key = part.replace(/^!?/, '').split('=', 1)[0];
+            assert(settingKeys.has(key) || specialSettings.includes(key), name + ' has unknown toggle setting ' + key);
+        });
+    });
+    tokens.forEach((token) => assert(tokenCases.has(token) || tokenPrefixes.some((prefix) => token.indexOf(prefix) === 0),
+        name + ' has unresolved text token ' + token));
+
+    ['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric'].forEach((key) => {
+        const setting = app.settings.find((item) => item.key === key);
+        if (setting) assert(setting.options.some((option) => option[0] === name), key + ' should offer ' + name);
+    });
+});

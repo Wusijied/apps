@@ -38,6 +38,11 @@ Besides its own code, the app ships with:
 4c. The Outfit typeface (hud.pack, fonts/b_*): pre-rendered glyphs of Outfit, Copyright 2021 The Outfit Project Authors
    (https://github.com/Outfitio/Outfit-Fonts), under the SIL Open Font License 1.1 (the same licence text as below).
 
+4d. The Saira and Oxanium typefaces (fonts/ae_* and fonts/hx_*): pre-rendered glyphs of Saira,
+    Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira), and Oxanium,
+    Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium), both under the
+    SIL Open Font License 1.1 (the same licence text as below).
+
 5. The pixel-diff text update in hud.js (changes(): only the rectangle that changed goes up the link) is
    adapted from PenguinDukeYDAuto/idrive7-EVAHUD (shared/eva_canvas.js): MIT, Copyright (c) 2026 DukeAPenguin.
    https://github.com/PenguinDukeYDAuto/idrive7-EVAHUD
@@ -59,12 +64,42 @@ Besides its own code, the app ships with:
     https://github.com/Hyperionism/idrive7-cockpit-plus
     GPL-3.0-only. Modified for Cluster Themes on 2026-12-03; see COPYING.
 
+11. The Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo and Rosso themes
+    (layouts, previews, shaders, rendering support and glyph atlases) are adapted
+    from https://github.com/jsbaughman/apps, whose Cluster Themes code is MIT,
+    Copyright (c) 2026 bimmer-lab. The MIT terms are reproduced below.
+
+----------------------------------------------------------------------------------------------
+MIT License (jsbaughman/apps Cluster Themes)
+
+Copyright (c) 2026 bimmer-lab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ----------------------------------------------------------------------------------------------
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 Copyright 2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)
 Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name "Orbitron"
 Copyright (c) 2017, keshikan (http://www.keshikan.net), with Reserved Font Name "DSEG"
 Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
+Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

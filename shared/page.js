@@ -60,6 +60,8 @@ class Page {
         this.ctx = ctx; this.hud = hud; this.cfg = cfg;
         this.tab = cfg.tabs[0];
         this.picker = null;              // { key, title } while a list of choices is open over the page
+        this.lookPage = 0;
+        this.lookPageTheme = null;
         this.loop = null;
         this.slotLayout = null;          // Readouts: the layout whose slots are edited (null: the one showing)
         this.slot = null;                // Readouts: the slot picked (its id)
@@ -237,9 +239,15 @@ class Page {
         else this.lookCards(cv, bottom);
     }
 
-    /** Cluster: the theme showing now, the drive modes beside it; every theme below in two rows. */
+    /** Cluster: the theme showing now, the drive modes beside it; eight themes at a time below. */
     lookHero(cv, bottom) {
         const shown = this.shownName();
+        const looks = this.looks(), pageSize = 8, pageCount = Math.max(1, Math.ceil(looks.length / pageSize));
+        if (this.lookPageTheme !== shown) {
+            this.lookPage = Math.floor(Math.max(0, looks.indexOf(shown)) / pageSize);
+            this.lookPageTheme = shown;
+        }
+        this.lookPage = Math.max(0, Math.min(this.lookPage, pageCount - 1));
         label(cv, CX, 70, 'Now showing');
         const pw = 523, ph = 196, px = CX, py = 82;
         this.picture(cv, shown, 'big', px, py, pw, ph);
@@ -253,11 +261,22 @@ class Page {
             const now = this.nowKey(), modes = this.modes(), cw = (rw - 12 * (modes.length - 1)) / modes.length, five = modes.length > 3;
             modes.forEach((m, i) => this.modeCell(cv, rx + i * (cw + 12), y, cw, m[1] + (m[0] === now && !five ? '  ·  now' : ''), m[0], five && m[0] === now));
         } else this.pickRow(cv, rx, y, rw, 'Theme', 'hudLayout', (v) => this.layoutName(v), 52);
-        // the gallery, two rows: a tap shows that theme (in the drive mode the car is in, when it changes with it)
-        const looks = this.looks(), cols = Math.max(5, Math.ceil(looks.length / 2)), gap = 12, gy = py + ph + 16;
-        const gw = (CW - gap * (cols - 1)) / cols, gh = (bottom - gy - 4 - gap) / 2;
-        looks.forEach((v, i) => {
-            const x = CX + (i % cols) * (gw + gap), yy = gy + Math.floor(i / cols) * (gh + gap), sel = v === shown;
+        const cols = 4, gap = 12, gy = py + ph + 16, cardsY = gy + 42;
+        const nextW = cv.textWidth('Next', 16, { font: 'bold', literal: true }) + 30;
+        chip(cv, CX, gy, 'Previous', this.lookPage > 0, () => {
+            this.lookPage = Math.max(0, this.lookPage - 1);
+            this.kick();
+        }, 'look:previous');
+        cv.text('THEMES ' + (this.lookPage + 1) + ' / ' + pageCount, CX + CW / 2, gy + 24, 14, C.label,
+            { align: 'center', font: 'bold', spacing: 2.4, literal: true });
+        chip(cv, CR - nextW, gy, 'Next', this.lookPage < pageCount - 1, () => {
+            this.lookPage = Math.min(pageCount - 1, this.lookPage + 1);
+            this.kick();
+        }, 'look:next');
+        const pageLooks = looks.slice(this.lookPage * pageSize, (this.lookPage + 1) * pageSize);
+        const gw = (CW - gap * (cols - 1)) / cols, gh = (bottom - cardsY - 4 - gap) / 2;
+        pageLooks.forEach((v, i) => {
+            const x = CX + (i % cols) * (gw + gap), yy = cardsY + Math.floor(i / cols) * (gh + gap), sel = v === shown;
             glass(cv, x, yy, gw, gh, sel);
             const ih = Math.min(gh - 34, (gw - 16) * 0.375), iw = ih / 0.375;
             this.picture(cv, v, 'small', x + (gw - iw) / 2, yy + 8, iw, ih);
@@ -625,8 +644,12 @@ class Page {
 
     /* ---------- Settings ---------- */
     settingsTab(cv, bottom) {
-        label(cv, CX, 70, 'Settings');
-        const keys = this.cfg.settings.filter((k) => this.item(k));
+        const on = this.hud.activeName, st = this.cfg.settingThemes || {};
+        const own = !!(on && on !== 'off' && Object.keys(st).length && this.item('hudLayout')
+            && (this.item('hudLayout').options || []).some((o) => o[0] === on));
+        const keys = this.cfg.settings.filter((k) => this.item(k) && (!own || !st[k] || st[k].indexOf(on) >= 0));
+        const themeName = own ? ((this.item('hudLayout').options || []).find((o) => o[0] === on) || [on, on])[1] : null;
+        label(cv, CX, 70, themeName ? 'Settings · ' + themeName : 'Settings');
         const colW = (CW - 24) / 2, half = Math.ceil(keys.length / 2);
         // issue #8: the drive mode check (raw signal values, only the signals this app listens to: cfg.modeCheck)
         // under the right column while "Change with the drive mode" is on

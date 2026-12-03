@@ -42,14 +42,8 @@ tracker.update('guidance', 'finalDestinationInfo', finalInfo, now + 4000);
 assert.strictEqual(tracker.text(-300, now + 4000), '--');
 
 const layoutsDir = path.join(__dirname, '../apps/cluster_themes/hud/layouts');
-const fontsDir = path.join(__dirname, '../apps/cluster_themes/hud/fonts');
-const etaFont = JSON.parse(fs.readFileSync(path.join(fontsDir, 'r_label.json'), 'utf8'));
-const etaTextWidth = '23:59'.split('').reduce((width, char) => width + (etaFont.glyphs[char] ? etaFont.glyphs[char].advance : 0), 0);
-assert(etaFont.cellHeight <= 30);
-assert(etaFont.glyphs[':']);
-assert(etaTextWidth <= 220);
 ['gt3', 'sport', 'm', 'mview', 'vector'].forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(layoutsDir, name + '.json'), 'utf8'));
-    const eta = layout.widgets.find((widget) => widget.id === 'map_eta');
-    assert(eta && eta.font === 'r_label' && eta.text === '到达时间 {{navEta}}' && eta.h === 30, name + ' arrival text should fit its widget');
+    assert(!layout.widgets.some((widget) => widget.id === 'map_eta' || widget.id === 'map_turn'),
+        name + ' should not show the map turn card or arrival time');
 });

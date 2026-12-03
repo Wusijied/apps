@@ -272,6 +272,7 @@ const visible = require('./visible');
 const sun = require('./sun');
 const textRaster = require('./hud_text');
 const { paintIcon } = require('./icons');
+const { paintCarTop, paintCarXray, paintHexaPanel } = require('./car_top');
 const shaders = require('./shaders');
 const calibration = require('./calibration');
 const Car = require('./kit/car');
@@ -296,6 +297,22 @@ const CAL_LAYOUTS = { grid: true, wincal: true, mapcal: true };
 const { HudClaim } = require('./kit/hud_claim');
 const CLAIM_ID = 'idrive_hud_widgets';
 const CLAIM_MS = 1000;
+const PULL_LOW = 0.2, PULL_RESET_MS = 4000, PULL_SHOW = 0.3;
+const CIRCUIT_COLORS = {
+    red: { band: [0.80, 0.07, 0.09], ink: [255, 255, 255, 255] },
+    yellow: { band: [0.95, 0.74, 0.04], ink: [255, 255, 255, 255] },
+    blue: { band: [0.05, 0.33, 0.78], ink: [255, 255, 255, 255] },
+};
+const GIALLO_FACES = {
+    yellow: { face: [1.0, 0.737, 0.086], zone: [0.965, 0.5, 0.094], needle: [0.78, 0.08, 0.063] },
+    red: { face: [0.84, 0.13, 0.1], zone: [0.5, 0.04, 0.03], needle: [0.95, 0.95, 0.96] },
+    silver: { face: [0.78, 0.79, 0.82], zone: [0.92, 0.25, 0.14], needle: [0.78, 0.08, 0.063] },
+    dark: { face: [0.25, 0.27, 0.31], zone: [0.62, 0.12, 0.08], needle: [0.92, 0.12, 0.08] },
+};     // ms: Hexa's peak mark stays this long after a pull before it fades
+const HEXA_PEAK_HOLD = 2500;
+const REV_PEAK_DROP = 0.06, REV_PEAK_HOLD = 400, REV_PEAK_FADE = 1000, REV_PEAK_MIN = 0.45;   // Vetro's lit ladder: its peak mark
+const ROSSO_PEAK_HOLD = 4000, GEAR_SLIDE_MS = 260, ROSSO_FUEL_LOW = 0.1, ROSSO_HOT_C = 118;
+const TUNE_STALE_MS = 6000, TUNE_RAIL_MAX = 35;   // legacy Vetro tokens; the upstream DME reader is not included
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
@@ -538,6 +555,8 @@ class HudApp {
         this.needsBoost = false;         // a shown widget uses boost (the engine unit is only asked then)
         this.intakeDme = null; this.intakeDmeAt = 0;  // C, intake air from the engine unit (config.dme.intake)
         this.needsIntake = false;        // a shown widget uses the intake temperature
+        this.oilPDme = null; this.oilPDmeAt = 0;
+        this.needsOilP = false;
         this.hvSoc = null; this.hvSocAt = 0;  // %, a plug-in hybrid's battery charge (HV_SOC)
         this.needsHv = false;            // a shown widget uses it
         this.fuelObd = null; this.fuelObdAt = 0;  // %, the fuel level from the engine unit (FUEL_OBD)
@@ -580,6 +599,7 @@ class HudApp {
         this.slotPicks = {};             // { layout: { slot id: sensor id } }: the readout slots' picks (page.js Readouts)
         try { this.slotPicks = JSON.parse(fs.readFileSync(this.slotsFile, 'utf8')) || {}; } catch (e) { /* none yet */ }
         this.layoutSlots = [];           // the active layout's "slots"
+        this.layoutPicks = {};           // the active layout's selectable gauge values
         this.placed = [];                // every layer made for the layout: { c, ref, x, y, w, h } (where the layout puts it)
         this.mapLayout = false;          // the active layout has a map window (a widget with holeWhen "mapUp")
         // the Waze map inside the theme (Cluster Themes, config.waze; waze.js): "mapUp" is on while it shows
@@ -660,10 +680,15 @@ class HudApp {
             const sn = b && b.slot ? this.slotSensor(this.activeName, b.slot, this.layoutSlots) : null;
             if (sn) ids.push(sn.id);
         }));
+        shown.forEach((w) => {
+            if (w.type === 'cdash') this._barsOf(w).forEach((b) => { if (b && b.pick && (!b.toggle || this._toggleOn(b.toggle))) ids.push(b.signal); });
+            if (w.type === 'gdash' || w.type === 'adash') (w.arcs || []).forEach((b) => { const pick = this._pickOf(b); if (pick && pick.signal) ids.push(pick.signal); });
+        });
         const j = JSON.stringify(shown) + ' ' + ids.join(' ');
         this.needsBoost = /boost/.test(j);
         this.needsIntake = /intake/.test(j);
-        this.needsHv = /hvSoc/.test(j);
+        this.needsHv = /hvSoc|evRange/.test(j);
+        this.needsOilP = /oilP/.test(j);
         this.needsFuel = /fuel/i.test(j);
     }
     /** A sensor's value now, as its slot shows it ('--' without one). */
@@ -743,6 +768,14 @@ class HudApp {
     setting(key) {
         // "mapUp": not saved, the Waze map is showing inside the theme now (the setting on, waze.js says so)
         if (key === 'mapUp') return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
+        if (key === 'mapHere') return !!this.mapLayout && this.setting('mapUp');
+        if (key === 'uTemp') return this._us('temp') ? 'us' : 'metric';
+        if (key === 'uPress') return this._us('pressure') ? 'us' : 'metric';
+        if (key === 'left0' || key === 'left1') {
+            const value = this.setting(key === 'left0' ? 'leftTop' : 'leftBottom');
+            return value === 'boost' && this.setting('showBoost') === false ? 'intake' : value;
+        }
+        if (key === 'vetroRight') return 'tyres';  // ignore a legacy saved tuning choice
         // "ribScale": not saved, the Ribbon's scale numbers to show: thousands on the bar, "c" while the camera dip is on
         if (key === 'ribScale') return String(this._barMax() / 1000) + (this._cameraOn() ? 'c' : '');
         const s = this.ctx.settings.item(key);
@@ -1050,7 +1083,8 @@ class HudApp {
         const dme = this.config.dme;
         const hasBoost = !!(dme && Array.isArray(dme.boost) && dme.boost.length);
         const hasIntake = !!(dme && Array.isArray(dme.intake) && dme.intake.length);
-        let rd = null, busy = false, baro = 101.3, baroAt = 0, intakeAsk = 0, hvAsk = 0, hvMiss = 0, fuelAsk = 0, fuelMiss = 0;
+        const hasOilP = !!(dme && Array.isArray(dme.oilP) && dme.oilP.length);
+        let rd = null, busy = false, baro = 101.3, baroAt = 0, intakeAsk = 0, oilPAsk = 0, oilPMiss = 0, hvAsk = 0, hvMiss = 0, fuelAsk = 0, fuelMiss = 0;
         try {
             // the kit's read-only link: anything but a read (22 / OBD 01) is refused before it leaves the head unit.
             // silentAfter Infinity: never skip a unit that stopped answering; the retry timers below pace that.
@@ -1064,9 +1098,10 @@ class HudApp {
             const now = Date.now();
             const wantBoost = hasBoost && this.needsBoost && now - this.boostFesAt >= FRESH_MS;
             const wantIntake = hasIntake && this.needsIntake && now - intakeAsk >= 2000;   // a temperature: every 2 s is plenty
+            const wantOilP = hasOilP && this.needsOilP && now - oilPAsk >= (oilPMiss >= 3 ? 30000 : 500);
             const wantHv = this.needsHv && now - hvAsk >= (hvMiss >= 3 ? HV_RETRY_MS : HV_EVERY_MS);
             const wantFuel = this.needsFuel && now - fuelAsk >= (fuelMiss >= 3 ? FUEL_RETRY_MS : FUEL_EVERY_MS);
-            if (busy || this.car.data().demo || (!wantBoost && !wantIntake && !wantHv && !wantFuel)) return;
+            if (busy || this.car.data().demo || (!wantBoost && !wantIntake && !wantOilP && !wantHv && !wantFuel)) return;
             busy = true;
             (async () => {
                 if (wantFuel) {
@@ -1094,12 +1129,21 @@ class HudApp {
                     const t = await rd.value('intake', dme.intake);
                     if (isNum(t)) { this.intakeDme = t; this.intakeDmeAt = Date.now(); }
                 }
-                if (!wantBoost) return;
+                if (!wantBoost && !wantOilP) return;
                 if (now - baroAt > 60000 && Array.isArray(dme.baro)) {
                     baroAt = now;
                     const b = await rd.value('baro', dme.baro);
                     if (isNum(b)) baro = b;
                 }
+                if (wantOilP) {
+                    oilPAsk = now;
+                    const p = await rd.value('oilP', dme.oilP);
+                    if (isNum(p)) {
+                        if (oilPMiss >= 3 || !isNum(this.oilPDme)) this.log.info('oil pressure: ' + Math.max(0, (p - baro) / 100).toFixed(2) + ' bar from the engine unit');
+                        this.oilPDme = Math.max(0, (p - baro) / 100); this.oilPDmeAt = Date.now(); oilPMiss = 0;
+                    } else if (++oilPMiss === 3) this.log.info('oil pressure: no configured engine-unit identifier answered; asked again every 30 s');
+                }
+                if (!wantBoost) return;
                 const m = await rd.value('boost', dme.boost);
                 if (isNum(m)) { this.boostDme = (m - baro) / 100; this.boostDmeAt = Date.now(); }
             })().catch((e) => this.log.info('engine unit boost: ' + (e && e.message || e))).then(() => { busy = false; });
@@ -1725,6 +1769,7 @@ class HudApp {
             if (isNum(this.intakeDme) && Date.now() - this.intakeDmeAt < 10000) return this.intakeDme;
             return this.car.data().demo ? 31 : null;
         }
+        if (name === 'oilP' && isNum(this.oilPDme) && Date.now() - this.oilPDmeAt < 10000) return this.oilPDme;
         if (name === 'rpm' && isNum(this.rpmF)) return this.rpmF;
         if (name === 'hvSoc') return isNum(this.hvSoc) && Date.now() - this.hvSocAt < HV_STALE_MS ? this.hvSoc : this.car.data().demo ? 64 : null;
         if (name === 'fuel' || name === 'range' || name === 'ambient') {
@@ -1798,6 +1843,15 @@ class HudApp {
         switch (tok) {
             case 'u:pressure': return usP ? 'psi' : 'bar';
             case 'intake': { const v = this._raw('intake'); return fix(isNum(v) ? (usT ? v * 9 / 5 + 32 : v) : v, 0); }
+            case 'oilP': { const v = this._raw('oilP'); return usP ? fix(isNum(v) ? v * 14.5038 : v, 0) : fix(v, 1); }
+            case 'afr': case 'afrT': { const t = this.tune || {}, k = tok === 'afr' ? 'lambda' : 'lambdaT';
+                return isNum(t[k]) && Date.now() - (t[k + 'At'] || 0) < TUNE_STALE_MS ? fix(t[k] * 14.7, 1) : '--'; }
+            case 'hpfp': { const t = this.tune || {}; if (!(isNum(t.rail) && Date.now() - (t.railAt || 0) < TUNE_STALE_MS)) return '--';
+                return usP ? fix(t.rail * 145.038, 0) : fix(t.rail * 10, 0); }
+            case 'timing': case 'knockR': { const t = this.tune || {}, k = tok === 'timing' ? 'ign' : 'kr';
+                return isNum(t[k]) && Date.now() - (t[k + 'At'] || 0) < TUNE_STALE_MS ? fix(t[k], 1) : '--'; }
+            case 'pullPeak': { const v = this._pullShown(); return v === null ? '' : usP ? fix(v * 14.5038, 1) : fix(v, 2); }
+            case 'pullPeakLabel': return this._pullShown() === null ? '' : 'PEAK';
             case 'boostPeak': { const v = this.boostPeak; return usP ? fix(isNum(v) ? v * 14.5038 : v, 1) : fix(v, 2); }
             case 'run': { const v = this.runs.shown(Date.now()); return isNum(v) ? v.toFixed(this.runs.state === 'run' ? 1 : 2) : '0.00'; }
             case 'runBest': { const v = this.runs.best[us ? 'us' : 'metric']; return v > 0 ? v.toFixed(2) : '-.--'; }
@@ -1830,6 +1884,7 @@ class HudApp {
             case 'u:dist': return us ? 'MI' : 'KM';
             case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
+            case 'evRange': { const v = this._raw('hvSoc'); return isNum(v) ? fix(v * 0.5 * (us ? 0.621371 : 1), 0) : '--'; }
             case 'ambient': {
                 const v = this._raw('ambient');
                 if (!isNum(v)) return '--';
@@ -1837,6 +1892,12 @@ class HudApp {
                 return (n > 0 ? '+' : '') + n;
             }
             case 'u:torque': return us ? 'lb-ft' : 'Nm';
+            case 'u:powerLc': return this._us('power') ? 'hp' : 'kW';
+            case 'powerPeak': case 'torquePeak': {
+                const e = this.config.engine || {};
+                return tok === 'powerPeak' ? String(Math.round((e.powerKw || 285) * (this._us('power') ? 1.34102 : 1)))
+                    : String(Math.round((e.torqueNm || 500) * (us ? 0.737562 : 1)));
+            }
             case 'power': {          // kW from the crank torque and rpm; hp in US units or with the Power setting on hp
                 const d = this.car.data(), rpm = this._raw('rpm');
                 if (!isNum(d.torque) || !isNum(rpm)) return '--';
@@ -1887,6 +1948,15 @@ class HudApp {
                 const d = this.car.data();
                 return (d.stage === 'D' || (!d.stage && isNum(d.gear))) && isNum(d.gear) && d.gear > 0 ? String(d.gear) : '';
             }
+            case 'progLetter': {
+                const d = this.car.data();
+                return d.stage === 'D' || (!d.stage && isNum(d.gear) && d.gear > 0) ? this._program(d) : '';
+            }
+            case 'progWord': {
+                const d = this.car.data();
+                return d.stage === 'D' || (!d.stage && isNum(d.gear) && d.gear > 0) ? (this._program(d) === 'M' ? 'MANUAL' : 'AUTO') : '';
+            }
+            case 'progAM': { const w = this._token('progWord'); return w ? w.charAt(0) : ''; }
             case 'mode': {
                 if (!this.driveMode) return '';
                 if (this.driveVariant === 'adaptive') return 'ADAPTIVE';
@@ -1988,7 +2058,7 @@ class HudApp {
         this.mapShown = this.setting('mapUp');
         if (name === 'off') {
             this._wazeWant();
-            this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsHv = false; this.needsFuel = false;
+            this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsOilP = false; this.needsHv = false; this.needsFuel = false;
             this.log.info('off: nothing drawn, BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' shows');
             return;
         }
@@ -2006,6 +2076,7 @@ class HudApp {
         this.mapLive = layout.mapLive === true && !layout.widgets.some((w) => typeof w.toggle === 'string' && w.toggle.indexOf('mapUp') >= 0);
         this._wazeWant();
         this.layoutSlots = layout.slots || [];
+        this.layoutPicks = layout.picks || {};
         this.layoutTheme = layout.theme && THEMES[layout.theme] ? layout.theme : null;
         this.themeName = this._themeName();
         this.theme = THEMES[this.themeName] || THEMES.classic;
@@ -2198,6 +2269,7 @@ class HudApp {
 
     /** "key" is on while that bool setting is on; "!key" while it is off. */
     _toggleOn(t) {
+        if (t.indexOf('&') > 0) return t.split('&').every((part) => this._toggleOn(part));
         const not = t.charAt(0) === '!';
         const k = not ? t.slice(1) : t, eq = k.indexOf('=');
         const on = eq > 0 ? String(this.setting(k.slice(0, eq))) === k.slice(eq + 1) : this.setting(k) !== false;
@@ -2235,6 +2307,9 @@ class HudApp {
         } else if (w.type === 'gridlabels') this._paintGridLabels(x);
         else if (w.type === 'nav') this._navCreate(x);
         else if (w.type === 'garland') { x.tw = new Garland.Twinkle(w); this._blit(x, null, Garland.paint(w, x.tw.lvl, null)); }
+        else if (w.type === 'icon' && w.icon === 'carTop') this._blit(x, null, paintCarTop(w.w, w.h));
+        else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
+        else if (w.type === 'icon' && w.icon === 'hexaPanel') this._blit(x, null, paintHexaPanel(w.w, w.h, w.pts.map((p) => [p[0] - w.x, p[1] - w.y])));
         else if (w.type === 'icon') this._blit(x, null, paintIcon(w.icon, w.w, w.h, color(t, w.color || 'fg')));
         else if (w.type === 'sdash') {
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -2318,6 +2393,217 @@ class HudApp {
             x.prog = pr ? [pr[0] - w.x, pr[1] - w.y, pr[2]] : [0, 0, 0];
             c.uniform(ref, 'u_hole', this._hole(w));
             c.uniform(ref, 'u_holeC', [isNum(w.holeCut) ? w.holeCut : 40]);
+        } else if (w.type === 'ldash') {
+            // Veloce (tools/gen_veloce.py): "arc" [cx, cy, rx, ry, start deg, sweep deg, blocks, thousands, band fraction],
+            // "red" rpm (red from), "band" [x, y, w, h], "minis" (up to 4: {x, y, w, signal, min, max, red}); target px
+            const A = w.arc, B = w.band || [0, 0, 0, 0];
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_arc', [A[0] - w.x, A[1] - w.y, A[2], A[3]]);
+            c.uniform(ref, 'u_red', [(w.red || 7000) / (A[7] * 1000), A[8] || 0.16, A[7]]);
+            c.uniform(ref, 'u_band', [B[0] - w.x, B[1] - w.y, B[2], B[3]]);
+            c.uniform(ref, 'u_miniZ', [0, 1, 2, 3].map((i) => { const m = this._vetroBar((w.minis || [])[i]); return m && isNum(m.red) ? m.red : 1; }));
+        } else if (w.type === 'adash') {
+            // Aero (tools/gen_aero.py): "rail" [top-line y at the middle, middle x, curve radius, track depth], "scale" [x at 0,
+            // x at the top, thousands], "zones" [amber, red] rpm, "bars" (2: [left x, top-line y, width, depth]), "frames" (4:
+            // [x0, y0, x1, y1, cx, cy, r, x2, y2, x3, y3]), "car" [cx, cy, tyre dx, tyre dy], "fuel" [bottom x, bottom y,
+            // top y]; "arcs" the left rails' picks; target px
+            const Rl = w.rail, Sc = w.scale, Z = w.zones || [6500, 7000];
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_rail', [Rl[0] - w.y, Rl[1] - w.x, Rl[2], Rl[3]]);
+            c.uniform(ref, 'u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], 0]);
+            c.uniform(ref, 'u_zone', [Z[1] / (Sc[2] * 1000), 0]);
+            const bu = [];
+            [0, 1].forEach((i) => { const b = (w.bars || [])[i] || [0, -999, 1, 1]; bu.push(b[0] - w.x, b[1] - w.y, b[2], b[3]); });
+            c.uniform(ref, 'u_bars', bu, { type: 'vec4' });
+            const fu = [];
+            [0, 1, 2, 3].forEach((i) => {
+                const f = (w.frames || [])[i] || [0, -999, 0, -999, 0, -999, 0, 0, -999, 0, -999];
+                fu.push(f[0] - w.x, f[1] - w.y, f[2] - w.x, f[3] - w.y, f[4] - w.x, f[5] - w.y, f[6], 0, f[7] - w.x, f[8] - w.y, f[9] - w.x, f[10] - w.y);
+            });
+            c.uniform(ref, 'u_frame', fu, { type: 'vec4' });
+            const C = w.car;
+            c.uniform(ref, 'u_car', [C[0] - w.x, C[1] - w.y, C[2], C[3]]);
+            c.uniform(ref, 'u_hole', this._hole(w));
+            c.uniform(ref, 'u_holeF', [isNum(w.holeFeather) ? w.holeFeather : 0]);
+        } else if (w.type === 'hfloor') {
+            // Hexa's backdrop (tools/gen_hexa.py): "panels" (up to 8 gauge panels, up to 6 corners each), "barAt" (the power
+            // and torque tick bars [left x, middle y, ticks], the fuel bar [x, y, w, h]), "arc" [the rev arc's centre x, y,
+            // its inner radius, the well's foot y]; "warn" per panel (_hexaWarn); target px
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            const pv = [];
+            for (let i = 0; i < 8; i++) {
+                const P = (w.panels || [])[i];
+                for (let j = 0; j < 6; j++) {
+                    if (!P) { pv.push(-1, -1); continue; }
+                    const v = P[Math.min(j, P.length - 1)];
+                    pv.push(v[0] - w.x, v[1] - w.y);
+                }
+            }
+            c.uniform(ref, 'u_pv', pv, { type: 'vec4' });
+            c.uniform(ref, 'u_warn', [0, 0, 0, 0, 0, 0, 0, 0], { type: 'float' });
+            const ba = [];
+            (w.barAt || []).slice(0, 3).forEach((b, i) => ba.push(b[0] - w.x, b[1] - w.y, b[2], i === 2 ? b[3] : 0));
+            while (ba.length < 12) ba.push(-999, -999, 0, 0);
+            c.uniform(ref, 'u_barAt', ba, { type: 'vec4' });
+            c.uniform(ref, 'u_bars', [0, 0, 0, 0]);
+            const Ar = w.arc;
+            c.uniform(ref, 'u_arc', [Ar[0] - w.x, Ar[1] - w.y, Ar[2], Ar[3] - w.y]);
+            c.uniform(ref, 'u_hole', this._hole(w));
+        } else if (w.type === 'hdash') {
+            // Hexa's rev arc (tools/gen_hexa.py): "arc" [centre x, y, outer radius, band width], "ang" [the 0 end's angle, the
+            // scale's end's angle (deg, counter-clockwise from 3 o'clock), thousands over that, thousands drawn]; target px
+            const Ar = w.arc;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_arc', [Ar[0] - w.x, Ar[1] - w.y, Ar[2], Ar[3]]);
+            c.uniform(ref, 'u_ang', w.ang);
+            c.uniform(ref, 'u_rev', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_shift', [0, 0]);
+        } else if (w.type === 'gibase') {
+            // Giallo's backdrop (tools/gen_giallo.py): "geo" [tach cx, cy, face r, hood offset], "pod" [the pods' dx, y, r, rim
+            // width], "hdr" [right header x, left], "rows" [bars' x0, x1, first y, step], "bars" (4: { signal, min, max, red,
+            // alt... }), "fuel" [x0, x1, y], "fuelL" [x0, x1], "car" [cx, cy, dx, dy], "prog" [x0, x1, y], "tile" [x, y, size];
+            // a full-panel layer at 0, 0
+            const F = GIALLO_FACES[this.setting('gialloFace')] || GIALLO_FACES.yellow;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_geo', w.geo);
+            c.uniform(ref, 'u_pod', w.pod);
+            c.uniform(ref, 'u_face', F.face);
+            c.uniform(ref, 'u_shift', [0, 0]);
+            c.uniform(ref, 'u_panel', [this.setting('gialloRight') === 'tires' ? 0 : 1, w.leftFull ? 1 : 0, w.hdr[0], w.hdr[1]]);
+            c.uniform(ref, 'u_rows', w.rows);
+            c.uniform(ref, 'u_barV', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_barR', this._gialloBars(w).map((b) => (b && isNum(b.red) ? b.red : 1)));
+            c.uniform(ref, 'u_fuel', w.fuel.concat([0]));
+            c.uniform(ref, 'u_fuelL', w.fuelL);
+            c.uniform(ref, 'u_car', w.car);
+            c.uniform(ref, 'u_tyre', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_prog', w.prog.concat([-1]));
+            c.uniform(ref, 'u_tile', w.tile.concat([0]));
+            c.uniform(ref, 'u_hole', this._hole(w));
+        } else if (w.type === 'giface' || w.type === 'gineedle') {
+            // Giallo's face and needle: "tach" [cx, cy, face r, start deg, sweep deg, thousands]
+            const T = w.tach, F = GIALLO_FACES[this.setting('gialloFace')] || GIALLO_FACES.yellow;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [T[0] - w.x, T[1] - w.y, T[2], 0]);
+            c.uniform(ref, 'u_ang', [T[3], T[4], T[5], 0]);
+            if (w.type === 'giface') { c.uniform(ref, 'u_face', F.face); c.uniform(ref, 'u_zone', F.zone); c.uniform(ref, 'u_shift', [0, 0]); }
+            else c.uniform(ref, 'u_col', F.needle);
+        } else if (w.type === 'robase') {
+            // Rosso's backdrop (tools/gen_rosso.py): "geo" [tach cx, cy, the panels' cut radius, the dark disc's], "rows"
+            // [bars' x0, x1, first y, step], "bars" (4: { signal, min, max, alt... }), "prog" [x0, x1, y], "left"
+            // [separator y, tile x, y, size]; a full-panel layer at 0, 0
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_geo', w.geo);
+            c.uniform(ref, 'u_rows', w.rows);
+            c.uniform(ref, 'u_left', w.left);
+            c.uniform(ref, 'u_look', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_barV', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_barP', [-1, -1, -1, -1]);
+            c.uniform(ref, 'u_prog', w.prog.concat([-1]));
+        } else if (w.type === 'ropod') {
+            // Rosso's rev counter: "tach" [cx, cy, the pod's radius] on the panel
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [w.tach[0] - w.x, w.tach[1] - w.y, w.tach[2], 0]);
+            c.uniform(ref, 'u_arcs', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_shift', [0, 0]);
+        } else if (w.type === 'rogear') {
+            // Rosso's gear: drawn from the font's spaced atlas, "disc" the inner disc's radius
+            const a = this._atlasSpaced(w.font, x.ci);
+            x.atlas = a;
+            c.bind(ref, 'u_font', a.ref);
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_atlas', [a.cols, a.rows, a.cellW, a.cellH]);
+            c.uniform(ref, 'u_gear', [-1, -1, 1, 1]);
+            c.uniform(ref, 'u_pen', [0, 0, w.travel || 120, w.disc]);
+            c.uniform(ref, 'u_color', rgba(color(t, w.color || 'fg')));
+        } else if (w.type === 'gihv') {
+            // Giallo's HV battery: "bar" [x0, y0, x1, y1] of the segments, on the panel
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_bar', [w.bar[0] - w.x, w.bar[1] - w.y, w.bar[2] - w.x, w.bar[3] - w.y]);
+            c.uniform(ref, 'u_lvl', [-1]);
+        } else if (w.type === 'rneedle') {
+            // Vetro's needle over the numbers (tools/gen_vetro.py): "tach" as the dash's; white on the red face
+            const T = w.tach;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [T[0] - w.x, T[1] - w.y, T[2], 0]);
+            c.uniform(ref, 'u_sweep', [T[3], T[4]]);
+            c.uniform(ref, 'u_col', this.setting('vetroDial') === 'red' ? [0.94, 0.95, 0.96] : [0.92, 0.11, 0.086]);
+        } else if (w.type === 'rdash') {
+            // Vetro (tools/gen_vetro.py): see the header; the face by "vetroDial" (black, red, yellow)
+            const T = w.tach, L = w.left, Rg = w.right, F = w.fuel, C = w.car;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [T[0] - w.x, T[1] - w.y, T[2], 0]);
+            c.uniform(ref, 'u_scale', [T[3], T[4], T[5], (w.red || 7200) / (T[5] * 1000)]);
+            c.uniform(ref, 'u_dial', [{ red: 1, yellow: 2 }[this.setting('vetroDial')] || 0]);
+            c.uniform(ref, 'u_rev', [this.setting('vetroRev') === 'ladder' ? 1 : 0, 0, 0]);
+            c.uniform(ref, 'u_bright', [this.setting('vetroBright') === true ? 1 : 0]);
+            c.uniform(ref, 'u_tune', [this._tuneOn(w) ? 1 : 0]);
+            const Lm = w.mapLeft && this.setting('mapHere') ? [w.mapLeft].concat(L.slice(1)) : L;   // the panel out to the edge while the map shows
+            c.uniform(ref, 'u_left', [Lm[0] - w.x, Lm[1] - w.y, Lm[2] - w.y, Lm[3]]);
+            c.uniform(ref, 'u_right', [Rg[0] - w.y, Rg[1] - w.y, Rg[2] - w.x, Rg[3] - w.x]);
+            // while the map shows in the left panel ("hole", "holeWhen" mapUp), the tyres smaller ("mapCar", "mapTbox") and
+            // two of the bars under the car ("mapBars")
+            const mapOn = !!(w.hole && this.setting('mapUp') === true);
+            const C2 = mapOn && w.mapCar ? w.mapCar : C;
+            c.uniform(ref, 'u_car', [C2[0] - w.x, C2[1] - w.y, C2[2], C2[3]]);
+            c.uniform(ref, 'u_tbox', (mapOn && w.mapTbox) || w.tbox || [68, 37, 69, 1]);
+            // the Tuning panel: the tyre boxes become its four tiles ("tune" [first x, y, w, h], 22 / 18 px apart)
+            if (this._tuneOn(w)) {
+                const U = w.tune, hw = U[2] / 2, hh = U[3] / 2;
+                c.uniform(ref, 'u_car', [U[0] + U[2] + 11 - w.x, U[1] + U[3] + 9 - w.y, hw + 11, hh + 9]);
+                c.uniform(ref, 'u_tbox', [hw, hh, 60, 1]);
+            }
+            c.uniform(ref, 'u_hole', this._hole(w));
+            c.uniform(ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2], 0]);
+            c.uniform(ref, 'u_hv', this._hvAt(w) ? this._hvAt(w).concat([0]) : [-1, 0, 1, 0]);
+            c.uniform(ref, 'u_hvLie', [w.mapHv && this.setting('mapHere') ? 1 : 0]);
+        } else if (w.type === 'gdash') {
+            // Circuit (tools/gen_circuit.py): "tach" [cx, cy, r, start deg, sweep deg, thousands], "zones" [amber, red] rpm,
+            // "left" / "right" [cx, cy, r] (the side dials), "gbox" [cx, cy, half w, half h] (the gear's box), "car"
+            // [cx, cy, half w, half l] (the right dial's car, its tyres drawn here); "arcs" the left dial's two scales
+            // ({ pick, signal, min, max, red }: per frame); target px
+            const T = w.tach, Z = w.zones || [6500, 7000], L = w.left, Rd = w.right, G = w.gbox, C = w.car;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tachA', [T[3], T[4], T[5], Z[1] / (T[5] * 1000)]);
+            c.uniform(ref, 'u_amber', [Z[0] / (T[5] * 1000)]);
+            c.uniform(ref, 'u_left', [L[0] - w.x, L[1] - w.y, L[2], 0]);
+            c.uniform(ref, 'u_right', [Rd[0] - w.x, Rd[1] - w.y, Rd[2], 0]);
+            c.uniform(ref, 'u_gbox', [G[0] - w.x, G[1] - w.y, G[2], G[3]]);
+            c.uniform(ref, 'u_car', [C[0] - w.x, C[1] - w.y, C[2], C[3]]);
+            c.uniform(ref, 'u_bandCol', (CIRCUIT_COLORS[this.setting('circuitColor')] || CIRCUIT_COLORS.red).band);
+            c.uniform(ref, 'u_hole', this._hole(w));
+        } else if (w.type === 'cdash') {
+            // Apex (tools/gen_apex.py): "tach" [cx, cy, outer r, band, start deg, sweep deg, thousands], "zones" [amber, red] rpm,
+            // "panels" [left inner x, right inner x, glow top y, bottom y], "bars" (up to 4: {x, y, w, signal, min, max, red}),
+            // "lines" (up to 8: [x0, y0, x1, y1]); target px
+            const T = w.tach, Z = w.zones || [6500, 7000], P = w.panels || [600, 1320, 0, 600];
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [T[0] - w.x, T[1] - w.y, T[2], T[3]]);
+            c.uniform(ref, 'u_zone', [Z[0] / (T[6] * 1000), Z[1] / (T[6] * 1000)]);
+            c.uniform(ref, 'u_panels', [P[0] - w.x, P[1] - w.x, P[2] - w.y, P[3] - w.y]);
+            const bz = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const b = this._barsOf(w)[i]; return b && isNum(b.red) ? b.red : 1; });
+            c.uniform(ref, 'u_barZ', bz, { type: 'float' });
+            // a bar with "mini": a line normally, a small gauge (no scale, "mini" px thick) while the left side shows gauges
+            const gaugesOn = this.setting('leftStyle') === 'gauges', solidOn = this.setting('gaugeFill') === 'solid';
+            c.uniform(ref, 'u_barH', [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const b = this._barsOf(w)[i]; return !b ? 2.5 : b.mini && gaugesOn ? b.mini / 2 : isNum(b.h) ? b.h / 2 : 2.5; }), { type: 'float' });
+            c.uniform(ref, 'u_barS', [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const b = this._barsOf(w)[i]; return !b ? 0 : b.style === 'hatch' ? 1 : b.style === 'gauge' ? (solidOn ? 2 : 1) : b.mini && gaugesOn ? (solidOn ? 4 : 3) : 0; }), { type: 'float' });
+            // the glow round the gear's ring: the "dialGlow" setting (off / red / white), else the layout's own "glow"
+            const GLOWS = { red: [0.95, 0.1, 0.12, 0.22], white: [0.85, 0.87, 0.92, 0.13], off: [0, 0, 0, 0] };
+            const gk = this.setting('dialGlow'), gl = (GLOWS[gk] || w.glow || GLOWS.off).slice();
+            if (this.nightOn) gl[3] *= 0.6;
+            c.uniform(ref, 'u_glow', gl);
+            // the Waze map's round window ("hole" [x, y, w, h], "holeWhen" mapUp): a circle in that square, open while the map shows
+            const mh = this._hole(w);
+            c.uniform(ref, 'u_mapHole', mh[2] > 0 ? [mh[0] + mh[2] / 2, mh[1] + mh[3] / 2, mh[2] / 2, isNum(w.holeFoot) ? w.holeFoot : 0] : [0, 0, 0, 0]);
+            c.uniform(ref, 'u_mapEdge', [isNum(w.holeFeather) ? w.holeFeather : 0, isNum(w.holeTop) ? w.holeTop - w.y : 0]);
+            // the right panel: the G-meter, or the tyres with this car drawn in the middle ("car" [cx, cy, half w, half l])
+            const car = this.setting('rightPanel') === 'tyres' && w.car;
+            c.uniform(ref, 'u_car', car ? [car[0] - w.x, car[1] - w.y, car[2], car[3]] : [0, 0, 0, 0]);
+            const ln = [];
+            // a line's optional 5th item is a toggle, as a widget's (the tyre / power panels' own rules)
+            (w.lines || []).filter((l) => !l[4] || this._toggleOn(l[4])).slice(0, 8).forEach((l) => ln.push(l[0] - w.x, l[1] - w.y, l[2] - w.x, l[3] - w.y));
+            while (ln.length < 32) ln.push(0);
+            c.uniform(ref, 'u_line', ln, { type: 'vec4' });
         } else if (w.type === 'mdash') {
             const ty = w.tyres || [0, 0, 0], L = w.gaugeL || {}, R = w.gaugeR || {}, b = w.blade || {};
             const bars = Array.isArray(w.segbars) ? w.segbars.slice(0, 4) : [];
@@ -2713,6 +2999,7 @@ class HudApp {
         this._gTick(now);
         const b = this._boost();
         if (isNum(b) && (!isNum(this.boostPeak) || b > this.boostPeak)) this.boostPeak = b;
+        this._pullPeak(b, now);
         if (!this.client.ready) return;
         // shift light: blink the whole bar at 8 Hz once the rpm reaches the redline
         const rpm = this._raw('rpm');
@@ -2969,6 +3256,215 @@ class HudApp {
             x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
             x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
+        } else if (w.type === 'ldash') {
+            const A = w.arc, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const rpm = this._raw('rpm');
+            const ms = [0, 1, 2, 3].map((i) => this._vetroBar((w.minis || [])[i]));   // "Show boost" off: a boost scale shows intake
+            const mv = ms.map((m) => { const v = m && m.signal ? this._raw(m.signal) : null; return isNum(v) ? q((v - m.min) / (m.max - m.min)) : 0; });
+            const rv = isNum(rpm) ? q(rpm / (A[7] * 1000)) : 0;
+            const sh = this._shiftNow(now);
+            const key = [].concat(mv).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
+            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            const mu = [];
+            ms.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));
+            x.c.uniform(x.ref, 'u_mini', mu, { type: 'vec4' });
+        } else if (w.type === 'adash') {
+            const Sc = w.scale, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const rpm = this._raw('rpm');
+            const rv = isNum(rpm) ? q(rpm / (Sc[2] * 1000)) : 0;
+            const arcs = [0, 1].map((i) => this._pickOf((w.arcs || [])[i]));
+            const av = arcs.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const low = isNum(w.tyreLow) ? w.tyreLow : 33;
+            const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
+            const fuel = this._raw('fuel'), fl = isNum(fuel) ? Math.round(Math.min(1, Math.max(0, fuel)) * 100) / 100 : 0;
+            const sh = this._shiftNow(now);
+            const key = [].concat(av, ts, arcs.map((b) => (b ? b.red : 1)), fl, [this._pullShown()]).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
+            x.c.uniform(x.ref, 'u_barV', [av[0], av[1], arcs[0] && isNum(arcs[0].red) ? arcs[0].red : 1, arcs[1] && isNum(arcs[1].red) ? arcs[1].red : 1]);
+            // the peak boost pointer on the rail showing boost (setting "vetroPeak")
+            const pk = this._pullShown(), ri = arcs.findIndex((b) => b && b.signal === 'boost');
+            x.c.uniform(x.ref, 'u_peakA', pk !== null && ri >= 0 ? [ri, q((pk - arcs[ri].min) / (arcs[ri].max - arcs[ri].min))] : [0, -1]);
+            x.c.uniform(x.ref, 'u_tyre', ts);
+            const F = w.fuel;
+            x.c.uniform(x.ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2] - w.y, fl]);
+        } else if (w.type === 'robase') {
+            // Rosso: the carbon's light (the revs), the shift flash on the outlines, the bars and their peaks, the progress
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const light = isNum(rpm) ? Math.round(Math.min(1, Math.max(0, (rpm - 1000) / 6000)) * 50) / 50 : 0;
+            const fl = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
+            const bars = this._gialloBars(w);
+            x.peaks = x.peaks || [null, null, null, null];
+            const bv = bars.map((b) => { const v = b ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const bp = bv.map((v, i) => {
+                const p = x.peaks[i];
+                if (!p || v >= p.v || now - p.t > ROSSO_PEAK_HOLD) x.peaks[i] = { v, t: now };
+                const k = x.peaks[i];
+                return k.v > v + 0.01 ? k.v : -1;
+            });
+            // the song's progress; its empty track while there is none, so the panel's block keeps its shape
+            const e = this._mediaElapsed(), pr = this._mediaOn() && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
+            const key = [x.bg, light, fl].concat(bv, bp, [pr]).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_look', [x.bg || 0, light, fl, 0]);
+            x.c.uniform(x.ref, 'u_barV', bv);
+            x.c.uniform(x.ref, 'u_barP', bp);
+            x.c.uniform(x.ref, 'u_prog', w.prog.concat([pr]));
+        } else if (w.type === 'ropod') {
+            // Rosso: the fuel and coolant arcs, their warnings (a slow pulse)
+            const fuel = this._raw('fuel'), cool = this._raw('coolant');
+            const ff = isNum(fuel) ? Math.round(Math.min(1, Math.max(0, fuel)) * 100) / 100 : 0;
+            const cf = isNum(cool) ? Math.round(Math.min(1, Math.max(0, (cool - 50) / 80)) * 100) / 100 : 0;
+            const wn = (isNum(fuel) && fuel < ROSSO_FUEL_LOW ? 1 : 0) + (isNum(cool) && cool > ROSSO_HOT_C ? 2 : 0);
+            const pulse = wn ? Math.round((0.5 + 0.5 * Math.sin(now / 318)) * 10) / 10 : 0;
+            const key = [ff, cf, wn, pulse].join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_arcs', [ff, cf, wn, pulse]);
+        } else if (w.type === 'rogear') {
+            // Rosso: the gear; on a change the old one slides out as the new one slides in (up on an upshift)
+            const g = this._token('gearnum'), a = x.atlas;
+            if (x.gear === undefined) { x.gear = g; x.from = null; x.at = 0; }
+            if (g !== x.gear) {
+                const n0 = parseInt(x.gear, 10), n1 = parseInt(g, 10);
+                x.dir = isNum(n0) && isNum(n1) && n1 < n0 ? -1 : 1;
+                x.from = x.gear; x.gear = g; x.at = now;
+            }
+            const t = x.from === null ? 1 : Math.min(1, (now - x.at) / GEAR_SLIDE_MS);
+            if (t >= 1) x.from = null;
+            const idx = (ch) => { const k = ch ? a.chars.indexOf(ch.charAt(0)) : -1; return k; };
+            // each glyph sits at the atlas pen with its advance: centred, its middle on the disc's
+            const shift = (ch) => (ch && isNum(a.adv[ch.charAt(0)]) ? a.cellW / 2 - (a.pen + a.adv[ch.charAt(0)] / 2) : 0);
+            const key = [x.from, x.gear, Math.round(t * 30)].join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_gear', [idx(x.from), idx(x.gear), t, x.dir || 1]);
+            x.c.uniform(x.ref, 'u_pen', [shift(x.from), shift(x.gear), w.travel || 120, w.disc]);
+        } else if (w.type === 'gihv') {
+            const v = this._raw('hvSoc'), lv = isNum(v) ? Math.round(Math.min(1, Math.max(0, v / 100)) * 200) / 200 : -1;
+            if (!force && lv === x.last) return;
+            x.last = lv;
+            x.c.uniform(x.ref, 'u_lvl', [lv]);
+        } else if (w.type === 'gibase') {
+            // Giallo: the gauge bars, the tyres, the fuel, the song's progress
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const bars = this._gialloBars(w);
+            const bv = bars.map((b) => { const v = b ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < 30 ? 2 : 1) : 0; });
+            const fuel = this._raw('fuel'), fl = isNum(fuel) ? q(fuel) : 0;
+            const e = this._mediaElapsed(), pr = this._mediaOn() && e !== null && this.media.total > 0 ? q(e / this.media.total) : -1;
+            const key = bv.concat(ts, [fl, pr]).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_barV', bv);
+            x.c.uniform(x.ref, 'u_tyre', ts);
+            x.c.uniform(x.ref, 'u_fuel', w.fuel.concat([fl]));
+            x.c.uniform(x.ref, 'u_prog', w.prog.concat([pr]));
+        } else if (w.type === 'hfloor') {
+            // Hexa: the power and torque bars (% of the engine's peaks), the fuel bar, each panel's warning
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;
+            const pw = this._raw('powerPct'), tq = this._raw('torquePct'), fuel = this._raw('fuel');
+            const bars = [isNum(pw) ? q(pw / 100) : 0, isNum(tq) ? q(tq / 100) : 0, isNum(fuel) ? q(fuel) : 0, 0];
+            const warn = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => this._hexaWarn((w.warn || [])[i]));
+            const key = bars.concat(warn).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_bars', bars);
+            x.c.uniform(x.ref, 'u_warn', warn, { type: 'float' });
+        } else if (w.type === 'rdash') {
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const mapOn = !!(w.hole && this.setting('mapUp') === true);
+            const bars = (mapOn && w.mapBars ? w.mapBars.map((m) => Object.assign({}, w.bars[m.of], { x: m.x, y: m.y, w: m.w })) : (w.bars || []))
+                .slice(0, 4).map((b) => this._vetroBar(b));
+            const bv = bars.map((b) => { const v = this._raw(b.signal); return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const low = isNum(w.tyreLow) ? w.tyreLow : 33;
+            const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
+            const fuel = this._raw('fuel'), fl = isNum(fuel) ? Math.round(Math.min(1, Math.max(0, fuel)) * 100) / 100 : 0;
+            const hv = this._raw('hvSoc'), hvF = isNum(hv) ? Math.round(Math.min(1, Math.max(0, hv / 100)) * 200) / 200 : 0;
+            // the peak boost marker on the first bar while it shows boost (setting "vetroPeak")
+            const pk = this._pullShown(), b0 = bars[0];
+            const pkF = pk !== null && b0 && b0.signal === 'boost' ? Math.round(Math.min(1, Math.max(0, (pk - b0.min) / (b0.max - b0.min))) * 400) / 400 : -1;
+            const key = bv.concat(ts, [fl, hvF, pkF], this._tuneOn(w) ? this._tuneVals() : []).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            if (force) { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            const bu = [];
+            bars.forEach((b, i) => bu.push(b.x - w.x, b.y - w.y, b.w, bv[i]));
+            while (bu.length < 16) bu.push(0, -999, 1, 0);
+            x.c.uniform(x.ref, 'u_bars', bu, { type: 'vec4' });
+            x.c.uniform(x.ref, 'u_tyre', ts);
+            const F = w.fuel;
+            x.c.uniform(x.ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2], fl]);
+            x.c.uniform(x.ref, 'u_peak', [pkF]);
+            if (this._tuneOn(w)) x.c.uniform(x.ref, 'u_tuneV', this._tuneVals());
+            if (this._hvAt(w)) x.c.uniform(x.ref, 'u_hv', this._hvAt(w).concat([hvF]));
+        } else if (w.type === 'gdash') {
+            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const rpm = this._raw('rpm');
+            const rv = isNum(rpm) ? q(rpm / (T[5] * 1000)) : 0;
+            const arcs = [0, 1].map((i) => this._pickOf((w.arcs || [])[i]));
+            const av = arcs.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const low = isNum(w.tyreLow) ? w.tyreLow : 33;
+            const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
+            const sh = this._shiftNow(now);
+            const key = [].concat(av, ts, arcs.map((b) => (b ? b.red : 1))).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
+            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.c.uniform(x.ref, 'u_arc0', [av[0], arcs[0] && isNum(arcs[0].red) ? arcs[0].red : 1, 0, 0]);
+            x.c.uniform(x.ref, 'u_arc1', [av[1], arcs[1] && isNum(arcs[1].red) ? arcs[1].red : 1, 0, 0]);
+            x.c.uniform(x.ref, 'u_tyre', ts);
+        } else if (w.type === 'cdash') {
+            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const rpm = this._raw('rpm');
+            const bars = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const b = this._barsOf(w)[i]; return b && (!b.toggle || this._toggleOn(b.toggle)) ? b : null; });
+            const bv = bars.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
+            const rv = isNum(rpm) ? q(rpm / (T[6] * 1000)) : 0;
+            // the tyre panel's tyres: 0 no reading, 1 fine, 2 low (under "tyreLow" psi, 33, as shown: rounded)
+            const low = isNum(w.tyreLow) ? w.tyreLow : 33;
+            const ts = this.setting('rightPanel') === 'tyres' && w.car ? ['FL', 'FR', 'RL', 'RR'].map((k) => {
+                const v = this._tyre('p', k);
+                return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0;
+            }) : [0, 0, 0, 0];
+            const sh = this._shiftNow(now);
+            const key = [].concat(bv, ts).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
+            x.c.uniform(x.ref, 'u_tyre', ts);
+            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            const bu = [];
+            bars.forEach((b, i) => bu.push(b ? b.x - w.x : 0, b ? b.y - w.y : 0, b ? b.w : 0, bv[i]));
+            x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
+        } else if (w.type === 'vdash') {
+            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const frac = (g) => { const v = g && g.signal ? this._raw(g.signal) : null; return isNum(v) ? q((v - g.min) / (g.max - g.min)) : 0; };
+            const rpm = this._raw('rpm');
+            const rings = [0, 1, 2, 3].map((i) => (w.rings || [])[i]), bars = [0, 1, 2].map((i) => (w.bars || [])[i]);
+            const rv = rings.map(frac), bv = bars.map(frac);
+            const on = this._mediaOn() ? 1 : 0, e = this._mediaElapsed();
+            const pv = on && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
+            const key = [].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            const ru = [], bu = [];
+            rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
+            // the bars sit under the map window: gone while the map shows
+            const mapUp = this.setting('mapUp') === true;
+            bars.forEach((b, i) => bu.push(b ? b.x - w.x : 0, b ? b.y - w.y : 0, b && !mapUp ? b.w : 0, bv[i]));
+            x.c.uniform(x.ref, 'u_ring', ru, { type: 'vec4' });
+            x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
+            x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
+            x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'mview') {
             const us = this.setting('units') === 'us';
             const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
@@ -3047,6 +3543,166 @@ class HudApp {
     /* ---------------- directions: the "nav" widget (nav.js, hud_nav.js: Redline's, MIT) ---------------- */
 
     /** The directions' modules, loaded on the first nav widget (an app without one never loads them). */
+    _atlasSpaced(fontName, ci) {
+        const key = ci + ':' + fontName + ':spaced';
+        if (this.atlases.has(key)) return this.atlases.get(key);
+        const font = textRaster.loadFont(fontName), glyphs = font.metrics.glyphs;
+        const chars = Object.keys(glyphs).filter((ch) => ch.length === 1 && ch >= ' ' && ch <= '~').sort().slice(0, 64);
+        if (!chars.length) throw new Error('font "' + fontName + '" has no printable glyphs for an atlas');
+        const pen = 2 - Math.min(0, Math.min.apply(null, chars.map((ch) => glyphs[ch].ox || 0)));
+        const cellW = Math.ceil(Math.max.apply(null, chars.map((ch) => pen + (glyphs[ch].ox || 0) + glyphs[ch].w))) + 2;
+        const cellH = font.metrics.cellHeight;
+        const cols = Math.max(1, Math.min(16, Math.floor(2048 / cellW))), rows = Math.ceil(chars.length / cols);
+        const w = cols * cellW, h = rows * cellH;
+        const buf = Buffer.alloc(w * h, 0);
+        chars.forEach((ch, i) => {
+            const cell = textRaster.mask(cellW, cellH, ch, { font: fontName, align: 'left', x: pen });
+            const cx = (i % cols) * cellW, cy = Math.floor(i / cols) * cellH;
+            for (let y = 0; y < cellH; y++) cell.copy(buf, (cy + y) * w + cx, y * cellW, (y + 1) * cellW);
+        });
+        const c = this._clientAt(ci);
+        const ref = c.asset({ target: this.target, format: 'r8', w, h, sampling: 'bilinear' });
+        if (!ref) throw new Error('font "' + fontName + '": atlas asset refused (' + w + 'x' + h + ')');
+        c.pixels(ref, null, buf);
+        const adv = {};
+        chars.forEach((ch) => { adv[ch] = glyphs[ch].advance; });
+        const a = { ref, c, ci, cols, rows, cellW, cellH, chars, pen, adv, bytes: w * h * 2 };
+        this.atlases.set(key, a);
+        this.log.info('glyph atlas "' + fontName + '" (spaced)' + (ci ? ' on connection ' + (ci + 1) : '') + ': ' + chars.length + ' glyphs in ' +
+            cellW + 'x' + cellH + ' cells, ' + w + 'x' + h + ' R8 asset, ' + mib(a.bytes) + ' of pixel memory');
+        return a;
+    }
+
+    /** gtext: the glyph codes and each glyph cell's left x (layer px), laid out as hud_text does (align, "dx"). */
+
+
+    _barsOf(w) { return (w.bars || []).map((b) => this._pickOf(b)); }
+
+    /**
+     * A Hexa panel's warning (its frame amber or red): r { signal, amber, red } in the car's units (temperatures in C,
+     * fuel 0..1), "low": true when low is the bad side (fuel); 0 fine or no reading, 1 amber, 2 red.
+     */
+
+
+    _gialloBars(w) { return [0, 1, 2, 3].map((i) => this._vetroBar((w.bars || [])[i])); }
+
+    /** A Vetro left bar: its own signal, or its "alt" while the setting "altWhen" is off ("Show boost" off: intake). */
+
+
+    _hexaWarn(r) {
+        const v = r && r.signal ? this._raw(r.signal) : null;
+        if (!isNum(v)) return 0;
+        if (r.low) return v <= r.red ? 2 : v <= r.amber ? 1 : 0;
+        return v >= r.red ? 2 : v >= r.amber ? 1 : 0;
+    }
+
+    /** Vetro's HV gauge with the setting on: [x, y, height] in the layer, upright, or lying above the panel (height < 0) while the map shows. */
+
+
+    _hvAt(w) {
+        if (!w.hv || this.setting('vetroHv') !== true) return null;
+        const h = w.mapHv && this.setting('mapHere') ? w.mapHv : w.hv;
+        return [h[0] - w.x, h[1] - w.y, Math.abs(h[2])];
+    }
+
+    _pickOf(b) {
+        if (!b || !b.pick) return b;
+        const p = ((this.layoutPicks || {})[b.pick] || {})[this.setting(b.pick)];
+        return p ? Object.assign({}, b, p) : b;
+    }
+
+
+    _pullPeak(b, now) {
+        if (!isNum(b)) return;
+        if (!isNum(this.pullPeak) || b > this.pullPeak) this.pullPeak = b;
+        if (b < PULL_LOW) {
+            if (!this.pullLowAt) this.pullLowAt = now;
+            else if (now - this.pullLowAt > PULL_RESET_MS) this.pullPeak = null;
+        } else this.pullLowAt = 0;
+    }
+
+    _pullShown() { return this.setting('vetroPeak') !== false && isNum(this.pullPeak) && this.pullPeak >= PULL_SHOW ? this.pullPeak : null; }
+
+    /** This drive's distance and moving time (the car's own data only; standing still doesn't count). */
+
+
+    _revPeak(now, f, hold) {
+        // the highest revs of a pull: held while they climb; once they have dropped REV_PEAK_DROP of the scale below it
+        // it stays REV_PEAK_HOLD ms and fades over REV_PEAK_FADE ms; a pull under REV_PEAK_MIN shows none
+        const P = this.revPk || (this.revPk = { v: 0, at: 0 });
+        const H = isNum(hold) ? hold : REV_PEAK_HOLD;     // Hexa holds its peak longer (HEXA_PEAK_HOLD)
+        if (f >= P.v || (P.at && now - P.at > H + REV_PEAK_FADE)) { P.v = f; P.at = 0; }
+        else if (!P.at && P.v - f > REV_PEAK_DROP) P.at = now;
+        if (!P.at || P.v < REV_PEAK_MIN) return [0, 0];
+        const t = now - P.at;
+        return [P.v, Math.round(Math.max(0, Math.min(1, 1 - (t - H) / REV_PEAK_FADE)) * 20) / 20];
+    }
+
+
+    _shiftNow(now) {
+        if (this.setting('shiftLight') === false) return [0, 0];
+        const rpm = isNum(this.rpmF) ? this.rpmF : this.car.data().rpm;
+        if (this._countIn()) {
+            const on = this.cue.now.shift ? (this.cue.blink(now) ? 1 : 0) : 0;
+            return [this.cue.now.shift ? 1 : Math.round(this.cue.fraction(rpm) * 20) / 20, on];
+        }
+        const sp = this._shiftPointRaw();
+        if (!isNum(rpm) || !isNum(sp)) return [0, 0];
+        const at = rpm >= sp;
+        return [at ? 1 : Math.round(Math.max(0, Math.min(1, (rpm - sp + 1500) / 1500)) * 20) / 20, at && Math.floor(now / 100) % 2 === 0 ? 1 : 0];
+    }
+
+    /** The shift lights count in (setting "shiftCue" on "countin", the default), else the fixed rpm band. */
+
+
+    _tachUniform(x) {
+        const w = x.w, rpm = this._raw('rpm'), f = (max) => (isNum(rpm) ? Math.round(Math.min(1, Math.max(0, rpm / max)) * 2000) / 2000 : 0);
+        if (w.type === 'cdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(T[6] * 1000)]]; }
+        if (w.type === 'ldash') { const A = w.arc; return ['u_arcA', [A[4], A[5], A[6], f(A[7] * 1000)]]; }
+        if (w.type === 'adash') { const Sc = w.scale; return ['u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], f(Sc[2] * 1000)]]; }
+        if (w.type === 'gdash' || w.type === 'rdash' || w.type === 'rneedle' || w.type === 'giface' || w.type === 'gineedle') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(T[5] * 1000)]]; }
+        if (w.type === 'vdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(VDASH_RPM)]]; }
+        if (w.type === 'ropod') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(8000)]]; }
+        // Hexa: the last pull's peak and its fade, then the revs
+        if (w.type === 'hdash') { const rv = f(w.ang[2] * 1000), pv = this._revPeak(Date.now(), rv, HEXA_PEAK_HOLD); return ['u_rev', [pv[0], pv[1], 0, rv]]; }
+        return null;
+    }
+
+
+    _tuneOn() { return false; }   // the upstream DME tuning reader is not part of this incremental port
+
+    /** The Tuning tiles' tracks, 0..1: AFR on 10..16, HPFP on 0..TUNE_RAIL_MAX MPa, timing on 0..40 deg, knock retard on 0..6 deg. */
+
+
+    _tuneVals() {
+        const t = this.tune || {}, fresh = (k) => isNum(t[k]) && Date.now() - (t[k + 'At'] || 0) < TUNE_STALE_MS;
+        const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;
+        return [fresh('lambda') ? q((t.lambda * 14.7 - 10) / 6) : 0, fresh('rail') ? q(t.rail / TUNE_RAIL_MAX) : 0,
+            fresh('ign') ? q(t.ign / 40) : 0, fresh('kr') ? q(t.kr / 6) : 0];
+    }
+
+    /**
+     * The Tuning tiles' readings in ONE request: every value whose answering candidate is a BMW identifier goes in a single
+     * 22 request (the unit answers the ones it has, each after its identifier); a value an OBD PID answers is asked on its
+     * own. A value nothing answered yet (or that dropped out of the reply) tries its next candidate, at most every
+     * TUNE_RETRY_MS, with a short timeout: a candidate the unit ignores can't stall the rest.
+     */
+
+
+    _vetroBar(b) { return b && b.alt && this.setting(b.altWhen) === false ? Object.assign({}, b, { signal: b.alt, min: b.altMin, max: b.altMax }, isNum(b.altRed) ? { red: b.altRed } : null) : b; }
+
+    /** One bar or scale with its "pick" filled in from the layout's "picks" (else as it is). */
+
+
+    _dashLook(x) {
+        if (x.w.type === 'robase') { x.bg = { dark: 1, plain: 2 }[this.setting('rossoBg')] || 0; x.last = null; return; }
+        if (x.w.type !== 'gibase') x.c.uniform(x.ref, 'u_plain', [this.setting('backdrops') === false ? 1 : 0]);
+        if (x.w.type === 'cdash') x.c.uniform(x.ref, 'u_bgStyle', [this.setting('apexBackdrop') === 'carbon' ? 1 : 0]);
+        if (x.w.type === 'rdash') x.c.uniform(x.ref, 'u_dial', [{ red: 1, yellow: 2 }[this.setting('vetroDial')] || 0]);
+        if (x.w.type === 'adash') x.c.uniform(x.ref, 'u_bgStyle', [{ carbon: 1, metal: 2 }[this.setting('aeroBackdrop')] || 0]);
+        if (x.w.type === 'gibase') { const b = { plain: 0, spot: 1, carbon: 2 }[this.setting('gialloBg')]; x.c.uniform(x.ref, 'u_bg', [isNum(b) ? b : 2]); }
+    }
+
     _navMods() {
         if (!this.navMods) this.navMods = { Nav: require('./nav'), Pic: require('./hud_nav'), Canvas: require('./kit/canvas').Canvas };
         return this.navMods;
