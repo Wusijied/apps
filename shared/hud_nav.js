@@ -510,6 +510,7 @@ function gapText(gap, unit, uk) {
 function drawNav(cv, m, opts) {
     cv.clear();
     if (!m) return null;
+    if (opts && opts.card && cv.roundRect) cv.roundRect(1, 1, NW - 2, NH - 2, 8, [0, 0, 0, 210]);
     // dim: a solid dark shade, not a see-through one (overlapping strokes of a see-through colour add up at every bend)
     const col = colorOf(opts), dim = mix('#000000', col, 0.42);
     const textMax = NW - AW - GAP - 2;
@@ -569,7 +570,7 @@ function navKey(m, opts) {
     if (!m) return '';
     const L = m.lanes ? m.lanes.lanes.map((l) => (l.hi ? '*' : '') + (l.follows || [l.follow]).join('+') + '/' + l.others.join('+') + '/' + l.info).join(',') + '|' + (m.lanes.markers || []).join(',') + '|' + m.lanes.rec : '';
     const T = m.then ? [m.then.kind, m.then.dir, m.then.geom, m.then.exit, m.then.exitAngle, m.then.side, m.then.flag, m.then.stop, gapText(m.then.gap, m.unit, m.uk)].join('/') : '';
-    return [m.kind, m.dir, m.geom, m.exit, m.exitAngle, m.side, m.flag, m.stop, m.dist, m.unit, m.road, L, T, colorOf(opts).join(','), opts && opts.align].join('|');
+    return [m.kind, m.dir, m.geom, m.exit, m.exitAngle, m.side, m.flag, m.stop, m.dist, m.unit, m.road, L, T, colorOf(opts).join(','), opts && opts.align, opts && opts.card].join('|');
 }
 
 /** TurnDirection's names (the car's catalog, navigation.GuidingTypes): a lane glyph is drawn only for these. */

@@ -3023,7 +3023,7 @@ class HudApp {
     /** The directions' source (subscriptions, the event list), started with the first nav widget, kept until stop(). */
     _navSource() {
         if (!this.directions) {
-            const shown = () => { let on = false; this.widgets.forEach((x) => { if (x.w.type === 'nav') on = true; }); return on; };
+            const shown = () => this.widgets.some((x) => x.w.type === 'nav' && this._shownNow(x.w));
             this.directions = this._navMods().Nav.start(this.ctx, this.log, { wanted: () => this._navMode() !== 'off' && shown() });
         }
         return this.directions;
@@ -3044,8 +3044,8 @@ class HudApp {
     _navUpdate(x, now, force) {
         if (!force && now - x.lastPaint < TEXT_MS) return;
         x.lastPaint = now;
-        const M = this._navMods(), v = this._navSource().view(this._navMode()), m = v && v.show;
-        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right' };
+        const M = this._navMods(), v = this._navSource().view(this._navMode()), m = this._shownNow(x.w) && v && v.show;
+        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right', card: x.w.card === true };
         this.navShown = !!m;
         const key = m ? M.Pic.navKey(m, opts) : '';
         if (!force && key === x.last) return;

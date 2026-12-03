@@ -1543,6 +1543,35 @@
       "color": "dim",
       "align": "left",
       "stripRow": "r"
+    },
+    {
+      "id": "map_turn",
+      "type": "nav",
+      "class": "overlay",
+      "z": 5,
+      "x": 780,
+      "y": 146,
+      "w": 360,
+      "h": 137,
+      "color": "fg",
+      "align": "left",
+      "card": true,
+      "showWhen": "mapUp"
+    },
+    {
+      "id": "map_eta",
+      "type": "text",
+      "class": "overlay",
+      "z": 5,
+      "x": 850,
+      "y": 394,
+      "w": 220,
+      "h": 30,
+      "text": "ETA --",
+      "font": "small",
+      "color": "fg",
+      "align": "center",
+      "showWhen": "mapUp"
     }
   ]
 }

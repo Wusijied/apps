@@ -445,10 +445,15 @@ class Page {
         cv.circle(CX + 26, y + 23, 7, info.up ? C.live : info.ok ? C.dim : '#e0a340');
         cv.text(text, CX + 46, y + 30, 18, info.up ? C.live : C.text, { literal: true });
         y += 54;
-        note(cv, CX, y + 26, [
-            'On: GT3, Sport, M, M view and Vector open a window in the middle and Waze\'s map shows in it,',
-            'above BMW\'s own map view, so nothing shows twice. When the map goes away the theme fills back in.',
-            'Needs robertnisipeanu\'s Maps on cluster (its waze-on-cluster part 0.14.5 or newer)',
+        note(cv, CX, y + 26, this.cfg.what === 'cluster' ? [
+            'GT3, Sport, M, M view and Vector can show Waze in a window over BMW\'s map.',
+            'The turn card uses the car\'s guidance feed; phone-app support varies.',
+            'ETA stays -- because the feed provides no arrival time; no estimate is made.',
+            'Needs Maps on cluster (waze-on-cluster 0.14.5+) and cluster-render 0.8.2+.',
+            'Turning this off gives Waze its usual place back.',
+        ] : [
+            'On: Waze on Cluster can show Waze above BMW\'s own map view.',
+            'Needs robertnisipeanu\'s Maps on cluster (waze-on-cluster 0.14.5+)',
             'with cluster-render 0.8.2 or newer.',
             'Turning this off gives Waze its usual place back.',
         ]);
