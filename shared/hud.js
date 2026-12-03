@@ -100,7 +100,7 @@
  *   segbar    effect layer; "max" segments, the first round(signal) lit (e.g. "setupLevel:engine"), "slant" px
  *   icon      image layer; a line icon from icons.js ("icon": gauge, shock, wheel, cog, stack, therm, oilcan, fuel)
  *   mediaart  image layer; current front-screen HmiMediaState coverArt, JPEG decoded locally, rounded by "radius";
- *             showWhen "mapMedia" means the Waze map is open and a titled track is playing
+ *             showWhen "mapMedia" means the Waze map is open and received cover art is available
  *   arc also takes "start" and "sweep" in degrees (clockwise from 12 o'clock; negative = anticlockwise)
  *   grid      calibration: effect layer of lines every "step" px (brighter every "major" steps)
  *   gridlabels  calibration: image layer, "x/y" at every "step" px (only the labels are uploaded)
@@ -205,7 +205,7 @@
  *   normal and the setting "smartTemps" is on; temperature values take their band's colour, outside blue at 3 C and
  *   under (smart_temps.js).
  * Text "showWhen": "media" / "!media" (something with a title is playing, HmiMediaState, or not), "mapUp" / "!mapUp"
- *   (the Waze map shows inside the theme), or "mapMedia" (both): empty otherwise, without a rebuild. Text "ellipsis":
+ *   (the Waze map shows inside the theme), or "mapMedia" (the map and received cover art): empty otherwise, without a rebuild. Text "ellipsis":
  *   true: a text wider than the box is cut to fit, ending in "...".
  * Switch-off guard (vehicle_state.js): no new layer while BMW's vehicle state is off / switching on / off, the layers
  *   dropped at 12 or 5 and under, built again when the car is on.
@@ -602,6 +602,10 @@ class HudApp {
         this.nightOn = false;            // the layout was built with the night colours (nightDim)
         this.mediaArt = new CoverArt.CoverArtAssembler();
         this.mediaCover = null;
+        this.mediaCoverTrackId = null;
+        this.mediaCoverAt = -Infinity;
+        this.mediaCoverActivityAt = -Infinity;
+        this.mediaCoverActivityTrackId = null;
         this.mediaCoverRevision = 0;
         this.mediaArtError = null;
 
@@ -2580,12 +2584,15 @@ class HudApp {
         if (!v || typeof v !== 'object') return;
         if (v.sink !== undefined && v.sink !== 0 && v.sink !== 'FRONT') return;
         if (kind === 'cover') {
-            const expectedTrack = this.media && this.media.trackId, track = CoverArt.trackId(v);
-            if (track !== null && expectedTrack !== null && expectedTrack !== undefined && track !== expectedTrack) return;
             try {
                 const bytes = this.mediaArt.feed(v);
+                this.mediaCoverActivityAt = Date.now();
+                const coverTrack = CoverArt.trackId(v);
+                if (coverTrack !== null) this.mediaCoverActivityTrackId = coverTrack;
                 if (!bytes) return;
                 this.mediaCover = bytes;
+                this.mediaCoverTrackId = coverTrack === null ? this.mediaCoverActivityTrackId : coverTrack;
+                this.mediaCoverAt = Date.now();
                 this.mediaCoverRevision++;
                 this.mediaArtError = null;
                 this.log.info('media cover received: ' + bytes.length + ' bytes from the head unit');
@@ -2609,7 +2616,11 @@ class HudApp {
                 title = rows[0] || ''; artist = rows[1] || '';
             }
             const track = CoverArt.trackId(v);
-            if (title !== m.title || artist !== m.artist || (track !== null && m.trackId !== null && track !== m.trackId)) {
+            const metadataChanged = title !== m.title || artist !== m.artist;
+            const trackChanged = track !== null && m.trackId !== null && track !== m.trackId;
+            const coverMatchesTrack = Date.now() - this.mediaCoverActivityAt < 5000 &&
+                (track === null || this.mediaCoverActivityTrackId === null || this.mediaCoverActivityTrackId === track);
+            if ((trackChanged || metadataChanged) && !coverMatchesTrack) {
                 m.elapsed = 0; m.total = 0; m.moved = 0;
                 this._clearMediaCover();
             }
@@ -2618,7 +2629,9 @@ class HudApp {
         } else {
             const track = CoverArt.trackId(v);
             if (track !== null && m.trackId !== null && track !== m.trackId) {
-                this._clearMediaCover();
+                const coverMatchesTrack = Date.now() - this.mediaCoverActivityAt < 5000 &&
+                    (this.mediaCoverActivityTrackId === null || this.mediaCoverActivityTrackId === track);
+                if (!coverMatchesTrack) this._clearMediaCover();
                 m.trackId = track;
             }
             const e = Number(v.elapsed), t = Number(v.total);
@@ -2632,6 +2645,10 @@ class HudApp {
 
     _clearMediaCover() {
         this.mediaArt.reset();
+        this.mediaCoverTrackId = null;
+        this.mediaCoverAt = -Infinity;
+        this.mediaCoverActivityAt = -Infinity;
+        this.mediaCoverActivityTrackId = null;
         if (this.mediaCover) {
             this.mediaCover = null;
             this.mediaCoverRevision++;
@@ -2663,7 +2680,7 @@ class HudApp {
         if (sw === '!media') return !this._mediaOn();
         if (sw === 'mapUp') return this.setting('mapUp') === true;
         if (sw === '!mapUp') return this.setting('mapUp') !== true;
-        if (sw === 'mapMedia') return this.setting('mapUp') === true && this._mediaOn();
+        if (sw === 'mapMedia') return this.setting('mapUp') === true && !!this.mediaCover;
         return true;
     }
 

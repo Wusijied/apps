@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.17:** the map footer now reads `到达时间 HH:mm` with a font that includes the colon. Album art arriving before track metadata is retained and displayed when the map window is open; stale cover art is cleared when the next track metadata arrives.
 - **Cluster Themes 0.19.16:** the map turn card now labels the maneuver before the road name, and the ETA uses a smaller font that fits its display box. Not yet tested on a car.
 - **Cluster Themes 0.19.15:** the five map layouts now draw a full-resolution turn card, show the car's destination ETA (from its ETA or remaining travel-time signal), and overlay the active music cover. Adapted the renderer and ETA tracking from Hyperionism/idrive7-cockpit-plus; Cluster Themes is now GPL-3.0-only. Not yet tested on a car; Amap over Android Auto depends on the car supplying the required signals.
 

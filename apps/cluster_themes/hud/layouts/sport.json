@@ -874,8 +874,8 @@
       "y": 548,
       "w": 220,
       "h": 30,
-      "text": "ETA {{navEta}}",
-      "font": "s_label",
+      "text": "到达时间 {{navEta}}",
+      "font": "r_label",
       "color": "fg",
       "align": "center",
       "showWhen": "mapUp"
