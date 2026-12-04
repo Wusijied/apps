@@ -76,6 +76,8 @@ const vector = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'vector.j
 const vectorSpeed = vector.widgets.find((widget) => widget.id === 'speed');
 assert(vectorSpeed && vectorSpeed.rate <= 50, 'Vector speed should refresh at least every 50 ms');
 assert(/uniform vec2 u_path\[16\]/.test(shaders.mview), 'M view shader path uniform should stay within embedded GPU limits');
+assert(/uniform vec4 u_arc\[16\]/.test(shaders.mview), 'M view shader should retain the rounded scale arcs');
+assert(/uniform vec4 u_tachA;/.test(shaders.vdash), 'Vector shader should keep its tachometer uniform');
 
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {

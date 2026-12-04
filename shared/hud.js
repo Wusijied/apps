@@ -2332,19 +2332,23 @@ class HudApp {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
             // mirrors it for the right)
-            const path = w.path.slice(0, 16), pts = [], cum = [];
+            const path = w.path.slice(0, 16), pts = [], arc = [], cum = [];
             let acc = 0;
             path.forEach((pt, i) => {
                 if (i) {
                     const g = (w.arcs || [])[i - 1];
                     acc += g && g[2] ? Math.abs(g[2] * g[3]) : Math.hypot(pt[0] - path[i - 1][0], pt[1] - path[i - 1][1]);
                 }
+                const g = (w.arcs || [])[i];
                 pts.push(pt[0] - w.x, pt[1] - w.y); cum.push(acc);
+                arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
             });
             while (pts.length < 32) pts.push(0);
+            while (arc.length < 64) arc.push(0);
             while (cum.length < 16) cum.push(0);
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_path', pts, { type: 'vec2' });
+            c.uniform(ref, 'u_arc', arc, { type: 'vec4' });
             c.uniform(ref, 'u_cum', cum, { type: 'float' });
             c.uniform(ref, 'u_n', [path.length]);
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
@@ -2378,7 +2382,10 @@ class HudApp {
             c.uniform(ref, 'u_nseg', [nseg]);
             const T = w.tach;      // [cx, cy, inner r, outer r, start deg, sweep deg, segments]
             c.uniform(ref, 'u_tach', [T[0] - w.x, T[1] - w.y, T[2], T[3]]);
+            c.uniform(ref, 'u_tachA', [T[4], T[5], T[6], 0]);
             c.uniform(ref, 'u_redFrom', [this._redMarks(VDASH_RPM)[0]]);
+            c.uniform(ref, 'u_zone', [0, 0]);
+            c.uniform(ref, 'u_face', [0, 0, 0, 0]);
             const rc = [];
             [0, 1, 2, 3].forEach((i) => { const g = (w.rings || [])[i]; rc.push.apply(rc, g && g.color ? g.color : [1, 1, 1]); });
             c.uniform(ref, 'u_ringC', rc, { type: 'vec3' });
