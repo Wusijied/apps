@@ -38,9 +38,6 @@ const { headUnit } = require(path.join(__dirname, '..', 'kit', 'tools', 'hu-stub
 // BENCH_NO_SCREENS=1: started as the car starts an "autostart" app, without its screens (issue #16)
 const hu = headUnit(stage, { live: true, dataDir, log, image: () => Promise.resolve(), noScreens: process.env.BENCH_NO_SCREENS === '1' });
 const { spec, settings, ui } = hu;
-// a stand-in for BMW's guidance service (the HUD's directions), driven by POST /nav (fake-nav.js)
-const fakeNav = require('./fake-nav').install(hu, log);
-
 // the app's HudApp instance, for the values the page shows (hud.js is loaded by the app's main.js)
 let hud = null;
 const realLoad = Module._load;
@@ -148,7 +145,6 @@ process.on('message', (m) => {
     } else if (m.t === 'set') press(m.key, m.value);
     else if (m.t === 'drive') drive = m.value;
     else if (m.t === 'shiftTest' && hud) hud.testShift();
-    else if (m.t === 'nav') fakeNav.set(m.scenario);
     else if (m.t === 'demo' && hud) { if (m.play) log.info('bench: play demo ' + (hud.playDemo(m.at) ? 'started' : 'refused (' + hud.demoBlocked() + ')')); else hud.stopDemo(); }
 });
 process.on('disconnect', () => process.exit(0));

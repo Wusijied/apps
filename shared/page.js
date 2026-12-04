@@ -466,8 +466,6 @@ class Page {
         y += 54;
         note(cv, CX, y + 26, this.cfg.what === 'cluster' ? [
             'GT3, Sport, M, M view and Vector can show Waze in a window over BMW\'s map.',
-            'The turn card uses the car\'s guidance feed; phone-app support varies.',
-            'ETA stays -- because the feed provides no arrival time; no estimate is made.',
             'Needs Maps on cluster (waze-on-cluster 0.14.5+) and cluster-render 0.8.2+.',
             'Turning this off gives Waze its usual place back.',
         ] : [
@@ -537,8 +535,7 @@ class Page {
         ]);
         this.cueColumn(cv, CX + w + 24, CW - w - 24);
     }
-    /** Alerts, right column: how the shift lights work (shift_cue.js), temperatures only when they matter (smart_temps.js)
-     *  and, in HUD Widgets, the turn-by-turn directions ("navDirections"; the nav widget, hud.js). */
+    /** Alerts, right column: how the shift lights work (shift_cue.js) and temperatures only when they matter (smart_temps.js). */
     cueColumn(cv, x, w) {
         let y = 84;
         if (this.item('shiftCue')) {
@@ -552,11 +549,6 @@ class Page {
             y = this.toggleRow(cv, x, y + 14, w, 'Only when they matter', 'smartTemps');
             note(cv, x, y + 22, ['Oil and coolant show only while cold,', 'warming up or hot. Outside: blue at ' + (sensors.imperial((x) => this.get(x), 'temp') ? '37 °F.' : '3 °C.')]);
             y += 84;
-        }
-        if (this.item('navDirections')) {
-            label(cv, x, y, 'Directions');
-            y = this.pickRow(cv, x, y + 14, w, this.item('navDirections').label, 'navDirections');
-            note(cv, x, y + 22, ['The next turn, its distance and the lanes.', 'CarPlay with Apple Maps. Waze sends no turns.']);
         }
     }
 

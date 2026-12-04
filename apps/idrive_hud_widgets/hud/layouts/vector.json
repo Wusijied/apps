@@ -208,8 +208,7 @@
       "align": "left",
       "ellipsis": true,
       "showWhen": "media",
-      "class": "overlay",
-      "navHide": true
+      "class": "overlay"
     },
     {
       "id": "np_at",
@@ -239,8 +238,7 @@
       "color": "dim",
       "align": "right",
       "showWhen": "media",
-      "class": "overlay",
-      "navHide": true
+      "class": "overlay"
     },
     {
       "id": "range_head",
@@ -287,8 +285,7 @@
       "align": "left",
       "spacing": 1.5,
       "showWhen": "!media",
-      "class": "overlay",
-      "navHide": true
+      "class": "overlay"
     },
     {
       "id": "ambient",
@@ -303,19 +300,7 @@
       "color": "fg",
       "align": "right",
       "showWhen": "!media",
-      "class": "overlay",
-      "navHide": true
-    },
-    {
-      "id": "nav",
-      "type": "nav",
-      "x": 470,
-      "y": 300,
-      "w": 200,
-      "h": 76,
-      "toggle": "!navDirections=off",
-      "class": "overlay",
-      "z": 20
+      "class": "overlay"
     },
     {
       "id": "greeting",
@@ -330,7 +315,6 @@
       "color": "greet",
       "align": "center",
       "spacing": 1,
-      "navHide": true,
       "class": "overlay"
     }
   ]

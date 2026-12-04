@@ -112,8 +112,7 @@
       "color": "dim",
       "align": "right",
       "spacing": 1.5,
-      "class": "content",
-      "navHide": true
+      "class": "content"
     },
     {
       "id": "g_best",
@@ -127,20 +126,7 @@
       "font": "label",
       "color": "fg",
       "align": "right",
-      "class": "overlay",
-      "navHide": true
-    },
-    {
-      "id": "nav",
-      "type": "nav",
-      "x": 356,
-      "y": 319,
-      "w": 150,
-      "h": 57,
-      "toggle": "!navDirections=off",
-      "class": "overlay",
-      "z": 20,
-      "align": "left"
+      "class": "overlay"
     },
     {
       "id": "greeting",
@@ -155,7 +141,6 @@
       "color": "greet",
       "align": "center",
       "spacing": 1,
-      "navHide": true,
       "class": "overlay"
     }
   ]

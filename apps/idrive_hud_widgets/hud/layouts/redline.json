@@ -252,8 +252,7 @@
       "y": 316,
       "w": 94,
       "h": 24,
-      "spacing": 1,
-      "navHide": true
+      "spacing": 1
     },
     {
       "id": "cold_note",
@@ -265,19 +264,7 @@
       "y": 346,
       "w": 208,
       "h": 24,
-      "spacing": 0.5,
-      "navHide": true
-    },
-    {
-      "id": "nav",
-      "type": "nav",
-      "x": 470,
-      "y": 302,
-      "w": 200,
-      "h": 76,
-      "toggle": "!navDirections=off",
-      "class": "overlay",
-      "z": 20
+      "spacing": 0.5
     },
     {
       "id": "greeting",
@@ -292,7 +279,6 @@
       "color": "greet",
       "align": "center",
       "spacing": 1,
-      "navHide": true,
       "class": "overlay"
     }
   ]

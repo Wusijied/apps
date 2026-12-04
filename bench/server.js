@@ -440,8 +440,7 @@ const renderServer = net.createServer((sock) => {
 
 let child = null;
 let signals = { t: 'signals', mode: 'demo', values: {} };
-let drive = { t: 'drive', value: null };
-let fakeNav = null;                         // the fake route (POST /nav, fake-nav.js), replayed to a restarted app   // the drive mode buttons (FES actualValueModeDrivingExperience), null = car hasn't said
+let drive = { t: 'drive', value: null };   // the drive mode buttons (FES actualValueModeDrivingExperience), null = car hasn't said
 let restartTimer = null;
 let stopping = false;
 
@@ -472,7 +471,6 @@ function startApp() {
     child = fork(path.join(__dirname, 'run-app.js'), [STAGE, DATA_DIR], opts);
     const c = child;
     if (drive.value !== null) c.send(drive);
-    if (fakeNav) c.send(fakeNav);
     const pipe = (stream, level) => {
         let rest = '';
         stream.on('data', (d) => {
@@ -576,14 +574,6 @@ const web = http.createServer(async (req, res) => {
         if (!child) { res.writeHead(409); return res.end('app not running'); }
         child.send({ t: 'shiftTest' });
         log('info', 'bench: shift-light test');
-        res.writeHead(204); return res.end();
-    }
-    if (req.method === 'POST' && url === '/nav') {
-        // a fake route for the HUD's directions (fake-nav.js): turn, roundabout, lanes, then, uturn, off
-        const b = await body(req);
-        fakeNav = { t: 'nav', scenario: String(b.scenario || 'off') };
-        if (child) child.send(fakeNav);
-        log('info', 'bench: directions ' + fakeNav.scenario);
         res.writeHead(204); return res.end();
     }
     if (req.method === 'POST' && url === '/demo') {

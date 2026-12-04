@@ -428,6 +428,7 @@
       "w": 400,
       "h": 115,
       "text": "{{speed}}",
+      "rate": 50,
       "font": "s_hero",
       "color": "fg",
       "align": "center"

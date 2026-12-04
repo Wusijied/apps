@@ -49,7 +49,7 @@ mgu.run({
                 tachSpeed: ['apex'], dialGlow: ['apex'], leftStyle: ['apex'], gaugeFill: ['apex'], rightPanel: ['apex'],
                 vetroCamTach: ['apex', 'circuit', 'vetro'],
             },
-            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'showBoost', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'navDirections', 'holiday', 'demo', 'shiftLight', 'backdrops', 'circuitColor', 'circuitMap', 'gialloFace', 'gialloRight', 'gialloLeft', 'gialloBg', 'rossoBg', 'vetroDial', 'vetroRev', 'vetroBright', 'vetroPeak', 'vetroHv', 'aeroBackdrop', 'apexBackdrop', 'tachResponse', 'gearStyle', 'gearSource', 'tachSpeed', 'readingsCheck', 'dialGlow', 'leftStyle', 'leftTop', 'leftBottom', 'gaugeFill', 'rightPanel', 'vetroCamTach'],
+            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'showBoost', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday', 'demo', 'shiftLight', 'backdrops', 'circuitColor', 'circuitMap', 'gialloFace', 'gialloRight', 'gialloLeft', 'gialloBg', 'rossoBg', 'vetroDial', 'vetroRev', 'vetroBright', 'vetroPeak', 'vetroHv', 'aeroBackdrop', 'apexBackdrop', 'tachResponse', 'gearStyle', 'gearSource', 'tachSpeed', 'readingsCheck', 'dialGlow', 'leftStyle', 'leftTop', 'leftBottom', 'gaugeFill', 'rightPanel', 'vetroCamTach'],
             // the drive mode check's candidates this app's app.json listens to (issue #8; shared/hud.js modeDiagLines)
             modeCheck: ['HMI', 'MDrive', 'Engine', 'Sport2'],
         }).start();

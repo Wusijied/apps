@@ -30,8 +30,6 @@
     "runs.js",
     "tz.js",
     "holidays.js",
-    "nav.js",
-    "hud_nav.js",
     "vehicle_state.js",
     "shift_cue.js",
     "smart_temps.js",
@@ -77,36 +75,6 @@
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "ExteriorTemperature": "s"
-    },
-    "de.bmw.infotainment.navigation.guiding.Guidance": {
-      "_optional": "directions on the HUD: the route state, BMW navigation's turns and lanes",
-      "_instances": "Main_Instance",
-      "guidanceState": "rs",
-      "guidingProvider": "rs",
-      "conclusiveDart": "rs",
-      "currentLaneGuiding": "rs"
-    },
-    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
-      "_optional": "directions on the HUD: the phone's turns (CarPlay, Android Auto)",
-      "_instances": "Main_Instance",
-      "_methods": [
-        "queryContent"
-      ]
-    },
-    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
-      "_optional": "directions on the HUD: the phone's lanes",
-      "_instances": "Main_Instance",
-      "currentLaneGuiding": "rs"
-    },
-    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
-      "_optional": "directions on the HUD: whether CarPlay is guiding",
-      "_instances": "CarPlayManagerInst1",
-      "projectedGuidanceActive": "rs"
-    },
-    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
-      "_optional": "directions on the HUD: whether Android Auto is guiding",
-      "_instances": "AndroidAutoProjectedManagerInst1",
-      "projectedGuidanceActive": "rs"
     },
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "_instances": "HMI_CID",
@@ -1029,26 +997,6 @@
         [
           4,
           "4 s"
-        ]
-      ]
-    },
-    {
-      "key": "navDirections",
-      "label": "Directions on the HUD",
-      "type": "choice",
-      "default": "route",
-      "options": [
-        [
-          "route",
-          "While a route runs"
-        ],
-        [
-          "near",
-          "Near turns"
-        ],
-        [
-          "off",
-          "Off"
         ]
       ]
     },

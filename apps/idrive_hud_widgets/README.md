@@ -104,10 +104,6 @@ Classic, M and Night, plus Auto, which switches to Night at sunset. You choose w
 
 The **▶ Play demo** button at the top of the page plays a 60-second show on the glass while the car stands: a full-throttle pull through the gears with the shift lights and graded shifts, the limiter, hard braking and two corners on the G-meter, boost and temperatures moving, the oil warning flashing once, and, with the layouts following the drive mode, a switch from Comfort to Sport. A DEMO tag stays on the HUD the whole time. It stops at the end, when you tap Stop, or as soon as the car moves faster than 5 km/h, and nothing from it is kept (no best times, no G-meter bests, no shift learning).
 
-## Directions
-
-While a route runs, the next turn shows in a corner of the layout: an arrow, its distance, and the street or the lanes under it, with a "then" arrow when the next turn comes close behind. Roundabouts show their exit. Set on the Alerts tab: **While a route runs** (the default), **Near turns** (under 1 km, or whenever there are lanes) or **Off**. Ported from Redline in [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT). It reads the car's own guidance service and never shows a turn older than 3 seconds. Proven there with CarPlay and Apple Maps; **Waze over CarPlay sends the car no turns**, so it shows none. BMW's own navigation and Android Auto are not checked yet.
-
 ## Off and drive modes
 
 - **Off (BMW's own HUD):** the first card on the Layouts tab. Tap it and the app draws nothing in any drive mode, so BMW's HUD comes back.

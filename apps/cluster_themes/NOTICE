@@ -59,12 +59,7 @@ Besides its own code, the app ships with:
    under Apache License 2.0 (the complete text is in LICENSE). The jpeg-js package's BSD 3-Clause notice and disclaimer
    are reproduced below.
 
-10. shared/nav_eta.js and shared/map_nav_card.js are adapted from
-    Hyperionism/idrive7-cockpit-plus (nav_tracker.js and hud_nav_renderer.js):
-    https://github.com/Hyperionism/idrive7-cockpit-plus
-    GPL-3.0-only. Modified for Cluster Themes on 2026-12-03; see COPYING.
-
-11. The Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo and Rosso themes
+10. The Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo and Rosso themes
     (layouts, previews, shaders, rendering support and glyph atlases) are adapted
     from https://github.com/jsbaughman/apps, whose Cluster Themes code is MIT,
     Copyright (c) 2026 bimmer-lab. The MIT terms are reproduced below.

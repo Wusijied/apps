@@ -111,8 +111,7 @@
       "align": "right",
       "spacing": 1,
       "class": "content",
-      "showWhen": "abnormal",
-      "navHide": true
+      "showWhen": "abnormal"
     },
     {
       "id": "oil",
@@ -131,19 +130,7 @@
         "label"
       ],
       "class": "overlay",
-      "showWhen": "abnormal",
-      "navHide": true
-    },
-    {
-      "id": "nav",
-      "type": "nav",
-      "x": 470,
-      "y": 300,
-      "w": 200,
-      "h": 76,
-      "toggle": "!navDirections=off",
-      "class": "overlay",
-      "z": 20
+      "showWhen": "abnormal"
     },
     {
       "id": "greeting",
@@ -158,7 +145,6 @@
       "color": "greet",
       "align": "center",
       "spacing": 1,
-      "navHide": true,
       "class": "overlay"
     }
   ]

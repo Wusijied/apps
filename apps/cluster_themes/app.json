@@ -38,11 +38,7 @@
     "shift_cue.js",
     "smart_temps.js",
     "hud_holiday.js",
-    "garland.js",
-    "nav.js",
-    "hud_nav.js",
-    "nav_eta.js",
-    "map_nav_card.js"
+    "garland.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -105,39 +101,6 @@
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",
       "_optional": "the car switching off: no new layer while it does (cluster-render's switch-off guard)"
-    },
-    "de.bmw.infotainment.navigation.guiding.Guidance": {
-      "_optional": "next-turn directions on the map overlay",
-      "_instances": "Main_Instance",
-      "guidanceState": "rs",
-      "guidingProvider": "rs",
-      "conclusiveDart": "rs",
-      "currentLaneGuiding": "rs",
-      "finalDestinationInfo": "rs",
-      "nextDestinationInfo": "rs"
-    },
-    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
-      "_optional": "phone navigation turns (CarPlay / Android Auto)",
-      "_instances": "Main_Instance",
-      "_methods": [
-        "queryContent"
-      ]
-    },
-    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
-      "_optional": "phone navigation lanes and destination ETA",
-      "_instances": "Main_Instance",
-      "currentLaneGuiding": "rs",
-      "waypoints": "rs"
-    },
-    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
-      "_optional": "whether CarPlay is guiding",
-      "_instances": "CarPlayManagerInst1",
-      "projectedGuidanceActive": "rs"
-    },
-    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
-      "_optional": "whether Android Auto is guiding",
-      "_instances": "AndroidAutoProjectedManagerInst1",
-      "projectedGuidanceActive": "rs"
     }
   },
   "screens": [
@@ -769,26 +732,6 @@
       "label": "Show Waze map inside the theme",
       "type": "bool",
       "default": false
-    },
-    {
-      "key": "navDirections",
-      "label": "Directions on the map",
-      "type": "choice",
-      "default": "route",
-      "options": [
-        [
-          "route",
-          "While a route runs"
-        ],
-        [
-          "near",
-          "Near turns"
-        ],
-        [
-          "off",
-          "Off"
-        ]
-      ]
     },
     {
       "key": "units",

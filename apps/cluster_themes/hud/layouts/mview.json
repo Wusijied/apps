@@ -644,6 +644,7 @@
       "w": 330,
       "h": 68,
       "text": "{{speed}}",
+      "rate": 50,
       "font": "s_speed",
       "color": "fg",
       "align": "right"
@@ -670,6 +671,7 @@
       "w": 160,
       "h": 27,
       "text": "{{speed2}}",
+      "rate": 50,
       "font": "s_scale",
       "color": "fg",
       "align": "right"

@@ -151,22 +151,6 @@
  *             3 Fourth of July, 4 New Year, 5 Thanksgiving; colours "decoColors" [3 rgb]) kept out of "keep" [[x0, y0, x1,
  *             y1] x up to 4]. The holiday comes from the "holiday" setting (shared/holidays.js): a layout whose theme has
  *             "holidays": true is drawn in "<theme>_<holiday>" while one is on.
- *   nav       image layer, always its own (never packed): turn-by-turn directions, Redline's (cauliflowermossgrape/
- *             idrive7-apps, MIT; shared/nav.js reads BMW's guidance service, shared/hud_nav.js draws the 200x76 picture:
- *             arrow, distance, street or lanes, "then", roundabouts). A normal widget scales that picture to w / h;
- *             "mapCard": true uses the widget's native size and Cluster Themes' GPL map_nav_card.js renderer. Drawn in
- *             role "color" (fg), right-aligned by default; "align": "left" starts at its left edge. Redrawn only when
- *             what it shows changes (the distance counting down sends only the changed rect), see-through while there is no
- *             fresh turn. The setting "navDirections": route (while a route runs), near (under 1 km, or lanes), off (no
- *             layer: the layouts toggle it with "!navDirections=off"). Redline's safety rules hold: no turn older than
- *             3 s, a reply asked before a route change is dropped, no arrow while two phones claim a route, a direction
- *             the car's catalog doesn't name is a dot (never a guessed arrow), BMW's event list is asked once a second
- *             only while a route runs and a nav widget is up with the directions on, with a back-off after failures.
- *             nav.js and hud_nav.js are loaded only when a layout has a nav widget; Cluster Themes also loads nav_eta.js
- *             for BMW's finalDestinationInfo / waypoints when config.mapEta is true.
- *             Proven by Redline with CarPlay / Apple Maps only; Waze over CarPlay sends the car no turns.
- *             Any text or badge with "navHide": true is drawn empty while the nav widget shows a turn (a layout with no
- *             free corner puts the directions over something less needed then).
  * Any image widget: "own": true gives it its own image layer instead of a place in a packed sheet (above).
  * Any widget: "conn": 0..3 puts its layer (or its sheet) on that connection to cluster-render. The 8-layer limit
  *   is per connection, so a second socket from the same app gets another 8 (DukeAPenguin saw 28 layers over four
@@ -317,7 +301,7 @@ const TUNE_STALE_MS = 6000, TUNE_RAIL_MAX = 35;   // legacy Vetro tokens; the up
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, nav: true, garland: true };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, garland: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -1163,8 +1147,6 @@ class HudApp {
         this.vstate.stop();
         this.stallTimers.forEach((t) => clearTimeout(t)); this.stallTimers.clear();
         if (this.waze) this._guard('waze stop', () => this.waze.stop());
-        if (this.directions) this._guard('directions stop', () => this.directions.stop());
-        if (this.navEta) this._guard('navigation ETA stop', () => this.navEta.stop());
         this._guard('screen stop', () => this.screen.stop());
         this.clients.forEach((c) => c.close());
         this.atlases.clear();
@@ -1867,7 +1849,6 @@ class HudApp {
             case 'mediaArtist': return this._mediaOn() ? this.media.artist : '';
             case 'mediaElapsed': { const e = this._mediaElapsed(); return e === null ? '' : clockOf(e); }
             case 'mediaLeft': { const e = this._mediaElapsed(); return e === null ? '' : '-' + clockOf(this.media.total - e); }
-            case 'navEta': return this.navEta ? this.navEta.text((at) => this._etaOffset(at)) : '--';
             case 'speed2': { const v = this._raw('speed'); return fix(isNum(v) ? (us ? v : v * 0.621371) : v, 0); }   // the other unit
             case 'u:speed2Lc': return us ? 'km/h' : 'mph';
             case 'u:speed2': return us ? 'KM/H' : 'MPH';
@@ -2044,7 +2025,6 @@ class HudApp {
         this._layerRefs().forEach((r) => r.c.drop(r.ref));
         this.placed = [];
         this.widgets.clear();
-        this.navShown = false;           // the nav widget shows a turn ("navHide" texts are empty then)
         this.sheets = [];
         this.pixelBytes = 0;
         this.layerStates.clear();
@@ -2197,7 +2177,7 @@ class HudApp {
         };
         widgets.forEach((w) => {
             const klass = w.class || 'content', z = w.z || 0, conn = this._connOf(w);
-            if (!IMAGE_TYPES[w.type] || w.own === true || w.type === 'nav') { plan.push({ kind: 'layer', w, klass, z, conn }); return; }
+            if (!IMAGE_TYPES[w.type] || w.own === true) { plan.push({ kind: 'layer', w, klass, z, conn }); return; }
             let after = -1;
             plan.forEach((e, i) => {
                 if (e.klass !== klass || e.z !== z || e.conn !== conn) return;
@@ -2285,7 +2265,7 @@ class HudApp {
         else {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
-            if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
+            if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, base));
             else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : shaders[w.type] }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
@@ -2307,7 +2287,6 @@ class HudApp {
                     ' px; the glyphs keep their shape at w ' + x.cells * a.cellW + ', h ' + a.cellH);
             }
         } else if (w.type === 'gridlabels') this._paintGridLabels(x);
-        else if (w.type === 'nav') this._navCreate(x);
         else if (w.type === 'garland') { x.tw = new Garland.Twinkle(w); this._blit(x, null, Garland.paint(w, x.tw.lvl, null)); }
         else if (w.type === 'icon' && w.icon === 'carTop') this._blit(x, null, paintCarTop(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
@@ -2335,23 +2314,19 @@ class HudApp {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
             // mirrors it for the right)
-            const path = w.path.slice(0, 16), pts = [], arc = [], cum = [];
+            const path = w.path.slice(0, 16), pts = [], cum = [];
             let acc = 0;
             path.forEach((pt, i) => {
                 if (i) {
                     const g = (w.arcs || [])[i - 1];
                     acc += g && g[2] ? Math.abs(g[2] * g[3]) : Math.hypot(pt[0] - path[i - 1][0], pt[1] - path[i - 1][1]);
                 }
-                const g = (w.arcs || [])[i];
                 pts.push(pt[0] - w.x, pt[1] - w.y); cum.push(acc);
-                arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
             });
             while (pts.length < 32) pts.push(0);
-            while (arc.length < 64) arc.push(0);
             while (cum.length < 16) cum.push(0);
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_path', pts, { type: 'vec2' });
-            c.uniform(ref, 'u_arc', arc, { type: 'vec4' });
             c.uniform(ref, 'u_cum', cum, { type: 'float' });
             c.uniform(ref, 'u_n', [path.length]);
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
@@ -3062,11 +3037,10 @@ class HudApp {
             if (!force && s === x.last) return;
             x.last = s; x.lastPaint = now;
             x.c.uniform(x.ref, 'u_text', this._atlasCodes(x, s), { type: 'vec4' });
-        } else if (w.type === 'nav') this._navUpdate(x, now, force);
-        else if (w.type === 'garland') this._garlandTick(x, now);
+        } else if (w.type === 'garland') this._garlandTick(x, now);
         else if (w.type === 'text') {
             if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
-            let s = (w.navHide && this.navShown) || smartTemps.hidden(this, w) || !this._shownNow(w) ? '' : this._resolve(w.text);   // nav turn showing / "showWhen"
+            let s = smartTemps.hidden(this, w) || !this._shownNow(w) ? '' : this._resolve(w.text);
             let role = w.color || 'fg';
             if (w.colorBy === 'verdict' && this.score.last) role = VERDICT[this.score.last.verdict] || role;
             if (w.near && this._nearMark(w.near[0]) === w.near[1]) role = w.nearColor || 'fg';
@@ -3108,7 +3082,7 @@ class HudApp {
             this._blitDiff(x, buf);
         } else if (w.type === 'badge') {
             if (!force && now - x.lastPaint < TEXT_MS) return;
-            const s = (w.navHide && this.navShown) || (w.tone === 'demo' && !(this.demo && this.demo.playing())) ? '' : this._resolve(w.text);
+            const s = (w.tone === 'demo' && !(this.demo && this.demo.playing())) ? '' : this._resolve(w.text);
             let tone = VERDICT.COLD, fresh = false;
             if (w.tone === 'demo') { tone = DEMO_AMBER; fresh = true; }  // the demo show's DEMO tag
             if (w.tone === 'verdict' && this.score.last) {
@@ -3240,17 +3214,17 @@ class HudApp {
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
         } else if (w.type === 'vdash') {
-            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
             const frac = (g) => { const v = g && g.signal ? this._raw(g.signal) : null; return isNum(v) ? q((v - g.min) / (g.max - g.min)) : 0; };
-            const rpm = this._raw('rpm');
             const rings = [0, 1, 2, 3].map((i) => (w.rings || [])[i]), bars = [0, 1, 2].map((i) => (w.bars || [])[i]);
             const rv = rings.map(frac), bv = bars.map(frac);
             const on = this._mediaOn() ? 1 : 0, e = this._mediaElapsed();
             const pv = on && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
-            const key = [isNum(rpm) ? q(rpm / VDASH_RPM) : 0].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
+            const tach = this._tachUniform(x);
+            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_tachA', [T[4], T[5], T[6], isNum(rpm) ? q(rpm / VDASH_RPM) : 0]);
+            x.c.uniform(x.ref, tach[0], tach[1]);
             const ru = [], bu = [];
             rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
             // the bars sit under the map window: gone while the map shows
@@ -3261,34 +3235,32 @@ class HudApp {
             x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'ldash') {
-            const A = w.arc, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const rpm = this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const ms = [0, 1, 2, 3].map((i) => this._vetroBar((w.minis || [])[i]));   // "Show boost" off: a boost scale shows intake
             const mv = ms.map((m) => { const v = m && m.signal ? this._raw(m.signal) : null; return isNum(v) ? q((v - m.min) / (m.max - m.min)) : 0; });
-            const rv = isNum(rpm) ? q(rpm / (A[7] * 1000)) : 0;
             const sh = this._shiftNow(now);
-            const key = [].concat(mv).join('|');
+            const tu = this._tachUniform(x);
+            const key = [tu[1][3]].concat(sh, mv).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
-            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]);
             const mu = [];
             ms.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));
             x.c.uniform(x.ref, 'u_mini', mu, { type: 'vec4' });
         } else if (w.type === 'adash') {
-            const Sc = w.scale, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const rpm = this._raw('rpm');
-            const rv = isNum(rpm) ? q(rpm / (Sc[2] * 1000)) : 0;
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const tu = this._tachUniform(x);
             const arcs = [0, 1].map((i) => this._pickOf((w.arcs || [])[i]));
             const av = arcs.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
             const low = isNum(w.tyreLow) ? w.tyreLow : 33;
             const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
             const fuel = this._raw('fuel'), fl = isNum(fuel) ? Math.round(Math.min(1, Math.max(0, fuel)) * 100) / 100 : 0;
             const sh = this._shiftNow(now);
-            const key = [].concat(av, ts, arcs.map((b) => (b ? b.red : 1)), fl, [this._pullShown()]).join('|');
+            const key = [tu[1][3]].concat(sh, av, ts, arcs.map((b) => (b ? b.red : 1)), fl, [this._pullShown()]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]);
             x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
             x.c.uniform(x.ref, 'u_barV', [av[0], av[1], arcs[0] && isNum(arcs[0].red) ? arcs[0].red : 1, arcs[1] && isNum(arcs[1].red) ? arcs[1].red : 1]);
             // the peak boost pointer on the rail showing boost (setting "vetroPeak")
@@ -3395,10 +3367,11 @@ class HudApp {
             // the peak boost marker on the first bar while it shows boost (setting "vetroPeak")
             const pk = this._pullShown(), b0 = bars[0];
             const pkF = pk !== null && b0 && b0.signal === 'boost' ? Math.round(Math.min(1, Math.max(0, (pk - b0.min) / (b0.max - b0.min))) * 400) / 400 : -1;
-            const key = bv.concat(ts, [fl, hvF, pkF], this._tuneOn(w) ? this._tuneVals() : []).join('|');
+            const tu = this._tachUniform(x);
+            const key = [tu[1][3]].concat(bv, ts, [fl, hvF, pkF], this._tuneOn(w) ? this._tuneVals() : []).join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            if (force) { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]);
             const bu = [];
             bars.forEach((b, i) => bu.push(b.x - w.x, b.y - w.y, b.w, bv[i]));
             while (bu.length < 16) bu.push(0, -999, 1, 0);
@@ -3410,28 +3383,26 @@ class HudApp {
             if (this._tuneOn(w)) x.c.uniform(x.ref, 'u_tuneV', this._tuneVals());
             if (this._hvAt(w)) x.c.uniform(x.ref, 'u_hv', this._hvAt(w).concat([hvF]));
         } else if (w.type === 'gdash') {
-            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const rpm = this._raw('rpm');
-            const rv = isNum(rpm) ? q(rpm / (T[5] * 1000)) : 0;
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const tu = this._tachUniform(x);
             const arcs = [0, 1].map((i) => this._pickOf((w.arcs || [])[i]));
             const av = arcs.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
             const low = isNum(w.tyreLow) ? w.tyreLow : 33;
             const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
             const sh = this._shiftNow(now);
-            const key = [].concat(av, ts, arcs.map((b) => (b ? b.red : 1))).join('|');
+            const key = [tu[1][3]].concat(sh, av, ts, arcs.map((b) => (b ? b.red : 1))).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
-            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]);
             x.c.uniform(x.ref, 'u_arc0', [av[0], arcs[0] && isNum(arcs[0].red) ? arcs[0].red : 1, 0, 0]);
             x.c.uniform(x.ref, 'u_arc1', [av[1], arcs[1] && isNum(arcs[1].red) ? arcs[1].red : 1, 0, 0]);
             x.c.uniform(x.ref, 'u_tyre', ts);
         } else if (w.type === 'cdash') {
-            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const rpm = this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const tu = this._tachUniform(x);
             const bars = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const b = this._barsOf(w)[i]; return b && (!b.toggle || this._toggleOn(b.toggle)) ? b : null; });
             const bv = bars.map((b) => { const v = b && b.signal ? this._raw(b.signal) : null; return isNum(v) ? q((v - b.min) / (b.max - b.min)) : 0; });
-            const rv = isNum(rpm) ? q(rpm / (T[6] * 1000)) : 0;
             // the tyre panel's tyres: 0 no reading, 1 fine, 2 low (under "tyreLow" psi, 33, as shown: rounded)
             const low = isNum(w.tyreLow) ? w.tyreLow : 33;
             const ts = this.setting('rightPanel') === 'tyres' && w.car ? ['FL', 'FR', 'RL', 'RR'].map((k) => {
@@ -3439,27 +3410,27 @@ class HudApp {
                 return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0;
             }) : [0, 0, 0, 0];
             const sh = this._shiftNow(now);
-            const key = [].concat(bv, ts).join('|');
+            const key = [tu[1][3]].concat(sh, bv, ts).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.lastShift = sh.join(','); x.c.uniform(x.ref, 'u_shift', sh);
             x.c.uniform(x.ref, 'u_tyre', ts);
-            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]);
             const bu = [];
             bars.forEach((b, i) => bu.push(b ? b.x - w.x : 0, b ? b.y - w.y : 0, b ? b.w : 0, bv[i]));
             x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
         } else if (w.type === 'vdash') {
-            const T = w.tach, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
             const frac = (g) => { const v = g && g.signal ? this._raw(g.signal) : null; return isNum(v) ? q((v - g.min) / (g.max - g.min)) : 0; };
-            const rpm = this._raw('rpm');
             const rings = [0, 1, 2, 3].map((i) => (w.rings || [])[i]), bars = [0, 1, 2].map((i) => (w.bars || [])[i]);
             const rv = rings.map(frac), bv = bars.map(frac);
             const on = this._mediaOn() ? 1 : 0, e = this._mediaElapsed();
             const pv = on && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
-            const key = [].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
+            const tach = this._tachUniform(x);
+            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            { const tu = this._tachUniform(x); x.lastTach = tu[1][3]; x.c.uniform(x.ref, tu[0], tu[1]); }
+            x.lastTach = tach[1][3]; x.c.uniform(x.ref, tach[0], tach[1]);
             const ru = [], bu = [];
             rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
             // the bars sit under the map window: gone while the map shows
@@ -3471,7 +3442,7 @@ class HudApp {
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'mview') {
             const us = this.setting('units') === 'us';
-            const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
+            const sp = this._raw('speed'), rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm'), fuel = this._raw('fuel'), oil = this._raw('oil');
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const vals = [q(isNum(sp) ? (us ? sp * 0.621371 : sp) / MVIEW_SPEED[us ? 'us' : 'metric'] : 0),
                 q(isNum(rpm) ? rpm / MVIEW_RPM : 0), q(isNum(fuel) ? fuel : 0), q(isNum(oil) ? (oil - 50) / 100 : 0)];
@@ -3544,9 +3515,7 @@ class HudApp {
         }
     }
 
-    /* ---------------- directions: the "nav" widget (nav.js, hud_nav.js: Redline's, MIT) ---------------- */
-
-    /** The directions' modules, loaded on the first nav widget (an app without one never loads them). */
+    /** A spaced glyph atlas used by the sliding gear disc. */
     _atlasSpaced(fontName, ci) {
         const key = ci + ':' + fontName + ':spaced';
         if (this.atlases.has(key)) return this.atlases.get(key);
@@ -3660,7 +3629,8 @@ class HudApp {
 
 
     _tachUniform(x) {
-        const w = x.w, rpm = this._raw('rpm'), f = (max) => (isNum(rpm) ? Math.round(Math.min(1, Math.max(0, rpm / max)) * 2000) / 2000 : 0);
+        const w = x.w, rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+        const f = (max) => (isNum(rpm) ? Math.round(Math.min(1, Math.max(0, rpm / max)) * 2000) / 2000 : 0);
         if (w.type === 'cdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(T[6] * 1000)]]; }
         if (w.type === 'ldash') { const A = w.arc; return ['u_arcA', [A[4], A[5], A[6], f(A[7] * 1000)]]; }
         if (w.type === 'adash') { const Sc = w.scale; return ['u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], f(Sc[2] * 1000)]]; }
@@ -3705,63 +3675,6 @@ class HudApp {
         if (x.w.type === 'rdash') x.c.uniform(x.ref, 'u_dial', [{ red: 1, yellow: 2 }[this.setting('vetroDial')] || 0]);
         if (x.w.type === 'adash') x.c.uniform(x.ref, 'u_bgStyle', [{ carbon: 1, metal: 2 }[this.setting('aeroBackdrop')] || 0]);
         if (x.w.type === 'gibase') { const b = { plain: 0, spot: 1, carbon: 2 }[this.setting('gialloBg')]; x.c.uniform(x.ref, 'u_bg', [isNum(b) ? b : 2]); }
-    }
-
-    _navMods() {
-        if (!this.navMods) this.navMods = { Nav: require('./nav'), Pic: require('./hud_nav'), Canvas: require('./kit/canvas').Canvas };
-        return this.navMods;
-    }
-    /** The directions' source (subscriptions, the event list), started with the first nav widget, kept until stop(). */
-    _navSource() {
-        if (!this.directions) {
-            const shown = () => this.widgets.some((x) => x.w.type === 'nav' && this._shownNow(x.w));
-            this.directions = this._navMods().Nav.start(this.ctx, this.log, { wanted: () => this._navMode() !== 'off' && shown() });
-        }
-        if (this.config.mapEta === true && !this.navEta) {
-            this.navEta = require('./nav_eta').start(this.ctx, this.log, () => !!(this.directions && this.directions.routing()));
-        }
-        return this.directions;
-    }
-    /** "navDirections": 'route' (the default), 'near' or 'off'. */
-    _navMode() { const m = this.setting('navDirections'); return m === 'off' || m === 'near' ? m : 'route'; }
-    _etaOffset(at) {
-        const setting = this.ctx.settings.item('timeZone') ? this.setting('timeZone') : TZ_AUTO;
-        const offset = tz.offset(setting, at);
-        return isNum(offset) ? offset : this.config.utcOffsetMinutes;
-    }
-    /** The nav widget's image: the picture's own size, scaled into the widget's box when that is another size. */
-    _navImage(w) {
-        if (w.mapCard === true) return { iw: w.w, ih: w.h, sampling: 'nearest' };
-        const P = this._navMods().Pic;
-        return { iw: P.NW, ih: P.NH, sampling: w.w === P.NW && w.h === P.NH ? 'nearest' : 'bilinear' };
-    }
-    _navCreate(x) {
-        const M = this._navMods();
-        x.navPicture = x.w.mapCard === true ? require('./map_nav_card') : M.Pic;
-        x.imageW = x.w.mapCard === true ? x.w.w : M.Pic.NW;
-        x.imageH = x.w.mapCard === true ? x.w.h : M.Pic.NH;
-        x.cv = new M.Canvas(x.imageW, x.imageH);
-        this._navSource();
-    }
-    /** At most every TEXT_MS: what to show now; the picture redrawn only when that changed, only the changed rect sent. */
-    _navUpdate(x, now, force) {
-        if (!force && now - x.lastPaint < TEXT_MS) return;
-        x.lastPaint = now;
-        const M = this._navMods(), v = this._navSource().view(this._navMode()), m = this._shownNow(x.w) && v && v.show;
-        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right',
-            width: x.imageW, height: x.imageH, card: x.w.card === true };
-        this.navShown = !!m;
-        const P = x.navPicture || M.Pic;
-        const key = m ? P.navKey(m, opts) : '';
-        if (!force && key === x.last) return;
-        x.last = key;
-        if (x.w.mapCard === true) P.draw(x.cv, m || null, opts);
-        else P.drawNav(x.cv, m || null, opts);
-        const buf = Buffer.from(x.cv.d), was = x.px;
-        x.px = buf;
-        if (!was) { x.c.pixels(x.ref, null, buf); return; }
-        const c = changes(was, buf, x.imageW, x.imageH);
-        if (c) x.c.pixels(x.ref, [c.rect], c.px);
     }
 
     /** A rounded tag: fill in the tone colour (bright for a fresh grade), text centred on it. Empty text: nothing. */

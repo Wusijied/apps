@@ -21,7 +21,7 @@ const appDir = path.join(__dirname, '../apps/cluster_themes');
 const hudDir = path.join(appDir, 'hud');
 const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
 const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'veloce', 'vetro'];
-const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'nav', 'garland']);
+const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'garland']);
 const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
 const tokenSource = hudSource.slice(hudSource.indexOf('    _token(tok)'), hudSource.indexOf('    _tankLitres()', hudSource.indexOf('    _token(tok)')));
 const tokenCases = new Set(Array.from(tokenSource.matchAll(/case '([^']+)'/g), (match) => match[1]));
@@ -44,7 +44,7 @@ themes.forEach((name) => {
     layout.widgets.forEach((widget) => {
         if (!imageTypes.has(widget.type)) assert(shaders[widget.type], name + ' needs shader ' + widget.type);
         if (widget.font) assert(fs.existsSync(path.join(hudDir, 'fonts', widget.font + '.json')), name + ' needs font ' + widget.font);
-        assert(!['map_turn', 'map_eta'].includes(widget.id), name + ' should not show navigation prompts or ETA');
+        assert(widget.type !== 'nav', name + ' should not include a turn prompt widget');
         if (typeof widget.text === 'string') Array.from(widget.text.matchAll(/\{\{([^}]+)\}\}/g), (match) => tokens.add(match[1]));
         (widget.toggle || '').split('&').filter(Boolean).forEach((part) => {
             const key = part.replace(/^!?/, '').split('=', 1)[0];
@@ -66,7 +66,17 @@ themes.forEach((name) => {
     validator._validate(layout, name);
 });
 
+const mview = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'mview.json'), 'utf8'));
+assert(mview.widgets.find((widget) => widget.type === 'mview').path.length <= 16, 'M view path should fit its uniform arrays');
+['speed', 'speed2'].forEach((id) => {
+    const widget = mview.widgets.find((item) => item.id === id);
+    assert(widget && widget.rate <= 50, 'M view ' + id + ' should refresh at least every 50 ms');
+});
 const vector = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'vector.json'), 'utf8'));
+const vectorSpeed = vector.widgets.find((widget) => widget.id === 'speed');
+assert(vectorSpeed && vectorSpeed.rate <= 50, 'Vector speed should refresh at least every 50 ms');
+assert(/uniform vec2 u_path\[16\]/.test(shaders.mview), 'M view shader path uniform should stay within embedded GPU limits');
+
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));

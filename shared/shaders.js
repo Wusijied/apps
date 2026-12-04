@@ -1418,8 +1418,8 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 uniform vec2 u_size;
-uniform vec2 u_path[32];   // the left scale's line, layer px
-uniform float u_cum[32];   // arc length at each point
+uniform vec2 u_path[16];   // the left scale's line, layer px
+uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
 uniform vec4 u_scale;      // arc length at 0 and at the top mark, -, the line's whole length
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
@@ -1456,7 +1456,7 @@ void main() {
 
     // the nearest point of the line: its arc length s and the signed distance sd (+ inside the scale)
     float best = 1e6, s = 0.0, sd = 0.0;
-    for (int i = 0; i < 31; i++) {
+    for (int i = 0; i < 15; i++) {
         if (float(i) >= u_n - 1.0) break;
         vec2 a = u_path[i], b = u_path[i + 1], ba = b - a;
         float L = max(length(ba), 0.001);
@@ -1763,7 +1763,9 @@ void main() {
         if (float(i) >= u_nseg) break;
         vec4 s = u_seg[i];
         float w = floor(u_segW[i]), br = fract(u_segW[i]);
-        c = put(c, mix(GREY, WHITE, br), cov(segd(p, s.xy, s.zw) - w * 0.5));
+        vec2 pad = vec2(w * 0.5 + 1.0), lo = min(s.xy, s.zw) - pad, hi = max(s.xy, s.zw) + pad;
+        if (all(greaterThanEqual(p, lo)) && all(lessThanEqual(p, hi)))
+            c = put(c, mix(GREY, WHITE, br), cov(segd(p, s.xy, s.zw) - w * 0.5));
     }
 
     float alpha = 1.0;
