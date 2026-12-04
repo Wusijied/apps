@@ -797,19 +797,6 @@
       "color": "dim",
       "align": "left",
       "stripRow": "r"
-    },
-    {
-      "id": "map_media_cover",
-      "type": "mediaart",
-      "class": "overlay",
-      "z": 6,
-      "x": 1352,
-      "y": 414,
-      "w": 128,
-      "h": 128,
-      "radius": 10,
-      "own": true,
-      "showWhen": "mapMedia"
     }
   ]
 }

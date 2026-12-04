@@ -360,6 +360,20 @@
       "w": 56,
       "h": 56,
       "color": "accent",
+      "showWhen": "!media",
+      "conn": 2
+    },
+    {
+      "id": "media_cover",
+      "type": "mediaart",
+      "z": 6,
+      "x": 182,
+      "y": 404,
+      "w": 56,
+      "h": 56,
+      "radius": 8,
+      "own": true,
+      "showWhen": "media",
       "conn": 2
     },
     {

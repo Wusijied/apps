@@ -64,6 +64,7 @@ themes.forEach((name) => {
 ['gt3', 'm', 'mview', 'sport', 'vector'].forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
     validator._validate(layout, name);
+    assert(!layout.widgets.some((widget) => widget.id === 'map_media_cover'), name + ' should not place cover art inside the map');
 });
 
 const mview = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'mview.json'), 'utf8'));
@@ -75,11 +76,16 @@ assert(mview.widgets.find((widget) => widget.type === 'mview').path.length <= 16
 const vector = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'vector.json'), 'utf8'));
 const vectorSpeed = vector.widgets.find((widget) => widget.id === 'speed');
 assert(vectorSpeed && vectorSpeed.rate <= 50, 'Vector speed should refresh at least every 50 ms');
-const vectorCover = vector.widgets.find((widget) => widget.id === 'media_cover');
-assert(vectorCover && vectorCover.showWhen === '!mapUp', 'Vector cover should replace the vinyl only outside the map');
+assert(vector.widgets.some((widget) => widget.id === 'media_cover'), 'Vector should keep its original music cover');
 assert(/uniform vec2 u_path\[16\]/.test(shaders.mview), 'M view shader path uniform should stay within embedded GPU limits');
 assert(/uniform vec4 u_arc\[16\]/.test(shaders.mview), 'M view shader should retain the rounded scale arcs');
 assert(/uniform vec4 u_tachA;/.test(shaders.vdash), 'Vector shader should keep its tachometer uniform');
+
+['vector', 'giallo', 'rosso'].forEach((name) => {
+    const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
+    const cover = layout.widgets.find((widget) => widget.type === 'mediaart');
+    assert(cover && cover.own === true, name + ' should use the shared media-cover layer');
+});
 
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {

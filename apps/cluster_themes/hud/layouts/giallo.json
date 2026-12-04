@@ -1576,6 +1576,21 @@
       "h": 64,
       "color": "accent",
       "toggle": "!gialloLeft=full&!mapUp",
+      "showWhen": "!media",
+      "conn": 2
+    },
+    {
+      "id": "media_cover",
+      "type": "mediaart",
+      "z": 6,
+      "x": 422,
+      "y": 294,
+      "w": 64,
+      "h": 64,
+      "radius": 8,
+      "own": true,
+      "toggle": "!gialloLeft=full&!mapUp",
+      "showWhen": "media",
       "conn": 2
     },
     {
@@ -1796,6 +1811,21 @@
       "h": 96,
       "color": "accent",
       "toggle": "gialloLeft=full&!mapUp",
+      "showWhen": "!media",
+      "conn": 2
+    },
+    {
+      "id": "lf_media_cover",
+      "type": "mediaart",
+      "z": 6,
+      "x": 352,
+      "y": 245,
+      "w": 96,
+      "h": 96,
+      "radius": 10,
+      "own": true,
+      "toggle": "gialloLeft=full&!mapUp",
+      "showWhen": "media",
       "conn": 2
     },
     {

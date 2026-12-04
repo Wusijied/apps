@@ -300,8 +300,7 @@
       "w": 216,
       "h": 216,
       "radius": 8,
-      "own": true,
-      "showWhen": "!mapUp"
+      "own": true
     },
     {
       "id": "rpm0",
@@ -981,19 +980,6 @@
       "color": "dim",
       "align": "left",
       "stripRow": "r"
-    },
-    {
-      "id": "map_media_cover",
-      "type": "mediaart",
-      "class": "overlay",
-      "z": 6,
-      "x": 1182,
-      "y": 426,
-      "w": 128,
-      "h": 128,
-      "radius": 10,
-      "own": true,
-      "showWhen": "mapMedia"
     }
   ]
 }
