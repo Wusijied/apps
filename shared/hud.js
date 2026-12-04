@@ -190,7 +190,8 @@
  * "mapInTheme" setting). The first widget with holeWhen "mapUp" and a "hole" names the map's window: its hole inset by
  * "holeInset", where cluster-render hosts the map (PROTOCOL.md "Hosting from layers", 0.8.2 and newer) on that
  * widget's connection, drawn just under that connection's lowest layer over the window; so every layer of it there is
- * see-through in the window while mapUp. With an older service (Waze on Cluster's "start panel") the map is a content
+ * see-through in the window while mapUp. Optional "holeIf": "<choice>=<value>" also gates that window.
+ * With an older service (Waze on Cluster's "start panel") the map is a content
  * z 0 layer at MAP_SLOT instead, so a frame meant to sit over it is content z 1 or more.
  * "themes": [...] shows it only in those themes. Text "color2": a second role, the colour at the bottom
  * of the box (a top-to-bottom gradient, the chrome look). Text: "hotWhen": "now" turns it the shift red
@@ -1044,7 +1045,8 @@ class HudApp {
      * window, 1:1, or scaled down to fit the map where the window is bigger, centred where it was. Null under 64x32.
      */
     _mapHostRect(layout) {
-        const w = layout.widgets.find((x) => x.holeWhen === 'mapUp' && Array.isArray(x.hole) && x.hole.length === 4 && x.hole.every(isNum));
+        const w = layout.widgets.find((x) => x.holeWhen === 'mapUp' && this._holeAllowed(x)
+            && Array.isArray(x.hole) && x.hole.length === 4 && x.hole.every(isNum));
         if (!w) return null;
         const inset = isNum(w.holeInset) ? w.holeInset : 6;
         const r = { conn: this._connOf(w), x: Math.round(w.hole[0] + inset), y: Math.round(w.hole[1] + inset),
@@ -2070,7 +2072,7 @@ class HudApp {
             return;
         }
         this.problem = null;
-        this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp');
+        this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp' && this._holeAllowed(w));
         this.mapRect = this.mapLayout ? this._mapHostRect(layout) : null;
         // "mapLive" holds only while nothing else changes with the map (a widget toggled on mapUp needs the rebuild)
         this.mapLive = layout.mapLive === true && !layout.widgets.some((w) => typeof w.toggle === 'string' && w.toggle.indexOf('mapUp') >= 0);
@@ -2853,12 +2855,14 @@ class HudApp {
 
     /** A widget's map hole in layer px, inset by "holeInset" (6) a side, while "holeWhen" is on; else no hole. */
     _hole(w) {
-        const on = w.holeWhen === true || (w.holeWhen && this.setting(w.holeWhen) === true);   // true: always cut
+        const on = this._holeAllowed(w) && (w.holeWhen === true || (w.holeWhen && this.setting(w.holeWhen) === true));
         const h = w.hole && on ? w.hole : null;
         if (!h) return [0, 0, 0, 0];
         const inset = isNum(w.holeInset) ? w.holeInset : 6;
         return [h[0] + inset - w.x, h[1] + inset - w.y, Math.max(0, h[2] - 2 * inset), Math.max(0, h[3] - 2 * inset)];
     }
+
+    _holeAllowed(w) { return !w.holeIf || this._toggleOn(w.holeIf); }
 
     _holeRadius(w) { return isNum(w.holeRadius) ? w.holeRadius : 28; }
 

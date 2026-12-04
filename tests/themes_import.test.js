@@ -51,6 +51,7 @@ themes.forEach((name) => {
             assert(settingKeys.has(key) || specialSettings.includes(key), name + ' has unknown toggle setting ' + key);
         });
     });
+
     tokens.forEach((token) => assert(tokenCases.has(token) || tokenPrefixes.some((prefix) => token.indexOf(prefix) === 0),
         name + ' has unresolved text token ' + token));
 
@@ -58,4 +59,17 @@ themes.forEach((name) => {
         const setting = app.settings.find((item) => item.key === key);
         if (setting) assert(setting.options.some((option) => option[0] === name), key + ' should offer ' + name);
     });
+});
+
+['gt3', 'm', 'mview', 'sport', 'vector'].forEach((name) => {
+    const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
+    validator._validate(layout, name);
+});
+
+const vector = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'vector.json'), 'utf8'));
+const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
+themes.forEach((name) => {
+    const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
+    assert.deepStrictEqual(layout.widgets.filter((widget) => widget.stripRow), vectorStatus,
+        name + ' should use the Vector bottom status strip');
 });

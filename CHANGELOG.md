@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 4 2026
+
+- **Cluster Themes 0.19.20:** restore loading of existing themes that use media artwork, gate Circuit's map window on the selected map dial, and give the new themes the same bottom status strip as Vector.
+
 ## Dec 3 2026
 
 - **Cluster Themes 0.19.19:** when the media source reports "Unknown Album" instead of an artist and a song title is available, show the song title in its place. The source still has to send cover-art data for an image to appear.
