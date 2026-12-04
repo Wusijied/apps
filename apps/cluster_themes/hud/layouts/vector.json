@@ -300,7 +300,8 @@
       "w": 216,
       "h": 216,
       "radius": 8,
-      "own": true
+      "own": true,
+      "showWhen": "!mapUp"
     },
     {
       "id": "rpm0",

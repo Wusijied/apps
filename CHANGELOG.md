@@ -4,6 +4,8 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 4 2026
 
+- **Cluster Themes 0.19.24:** refine shared music-cover handling across themes and prevent the original Vector background from overlapping displayed cover art.
+- **Cluster Themes 0.19.23:** hide the duplicate Vector music-cover frame when the map is open, and replace the original vinyl background with received cover art across themes.
 - **Cluster Themes 0.19.22:** restore M view's round outer frame and fix Vector/Vetor switching to prevent a black dashboard.
 - **Cluster Themes 0.19.20:** restore loading of existing themes that use media artwork, gate Circuit's map window on the selected map dial, and give the new themes the same bottom status strip as Vector.
 

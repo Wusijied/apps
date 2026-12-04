@@ -3239,7 +3239,7 @@ class HudApp {
             const on = this._mediaOn() ? 1 : 0, e = this._mediaElapsed();
             const pv = on && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
             const tach = this._tachUniform(x);
-            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
+            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0, this.mediaCoverRevision || 0]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, tach[0], tach[1]);
@@ -3250,7 +3250,7 @@ class HudApp {
             bars.forEach((b, i) => bu.push(b ? b.x - w.x : 0, b ? b.y - w.y : 0, b && !mapUp ? b.w : 0, bv[i]));
             x.c.uniform(x.ref, 'u_ring', ru, { type: 'vec4' });
             x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
-            x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
+            x.c.uniform(x.ref, 'u_vinyl', this.mediaCover ? [0, 0, 0, 0] : x.vinyl.concat([on]));
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'ldash') {
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
@@ -3445,7 +3445,7 @@ class HudApp {
             const on = this._mediaOn() ? 1 : 0, e = this._mediaElapsed();
             const pv = on && e !== null && this.media.total > 0 ? q(e / this.media.total) : 0;
             const tach = this._tachUniform(x);
-            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0]).join('|');
+            const key = [tach[1][3]].concat(rv, bv, [on, pv, this.setting('mapUp') ? 1 : 0, this.mediaCoverRevision || 0]).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.lastTach = tach[1][3]; x.c.uniform(x.ref, tach[0], tach[1]);
@@ -3456,7 +3456,8 @@ class HudApp {
             bars.forEach((b, i) => bu.push(b ? b.x - w.x : 0, b ? b.y - w.y : 0, b && !mapUp ? b.w : 0, bv[i]));
             x.c.uniform(x.ref, 'u_ring', ru, { type: 'vec4' });
             x.c.uniform(x.ref, 'u_bar', bu, { type: 'vec4' });
-            x.c.uniform(x.ref, 'u_vinyl', x.vinyl.concat([on]));
+            // a received cover replaces the Vector record: hide the original vinyl instead of drawing both frames
+            x.c.uniform(x.ref, 'u_vinyl', this.mediaCover ? [0, 0, 0, 0] : x.vinyl.concat([on]));
             x.c.uniform(x.ref, 'u_prog', x.prog.concat([pv]));
         } else if (w.type === 'mview') {
             const us = this.setting('units') === 'us';
