@@ -99,7 +99,7 @@
  *             window is cut see-through while "holeWhen" is on ("hole", "holeInset", "holeRadius" as fill)
  *   segbar    effect layer; "max" segments, the first round(signal) lit (e.g. "setupLevel:engine"), "slant" px
  *   icon      image layer; a line icon from icons.js ("icon": gauge, shock, wheel, cog, stack, therm, oilcan, fuel)
- *   mediaart  image layer; current front-screen HmiMediaState coverArt, JPEG decoded locally, rounded by "radius";
+ *   mediaart  image layer; cached JPEG/PNG cover art from HmiMediaState/MediaPlayer, rounded by "radius";
  *             showWhen "mapMedia" means the Waze map is open and received cover art is available
  *   arc also takes "start" and "sweep" in degrees (clockwise from 12 o'clock; negative = anticlockwise)
  *   grid      calibration: effect layer of lines every "step" px (brighter every "major" steps)
@@ -354,6 +354,7 @@ const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8
 const MVIEW_SPEED = { us: 200, metric: 330 };
 const VDASH_RPM = 8000;            // the Vector theme's rev counter: 0..8
 const MEDIA_IF = 'de.bmw.infotainment.hmi.hmimediastate.HmiMediaState';   // the head unit's now playing (front)
+const MEDIA_PLAYER_IF = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
 const MEDIA_TYPES = { 1: 'ARTIST', 2: 'ALBUM', 3: 'TITLE' };
 /** A song's text for the baked fonts: accents dropped and curly quotes and dashes made plain; retain CJK for its fallback font. */
 function mediaText(v) {
@@ -606,7 +607,6 @@ class HudApp {
         this.claimBy = null;             // the id of another kit app holding the HUD now (hud_claim), we step aside
         this.testAt = null;              // the shift-light test's start (Date.now()), while it runs
         this.nightOn = false;            // the layout was built with the night colours (nightDim)
-        this.mediaArt = new CoverArt.CoverArtAssembler();
         this.mediaCover = null;
         this.mediaCoverTrackId = null;
         this.mediaCoverAt = -Infinity;
@@ -614,6 +614,18 @@ class HudApp {
         this.mediaCoverActivityTrackId = null;
         this.mediaCoverRevision = 0;
         this.mediaArtError = null;
+        this.mediaArt = new CoverArt.MediaCover((image) => {
+            this.mediaCover = image;
+            this.mediaCoverTrackId = image ? (image.trackId || this.mediaCoverActivityTrackId) : null;
+            this.mediaCoverAt = image ? Date.now() : -Infinity;
+            this.mediaCoverRevision++;
+            if (image) {
+                this.mediaCoverActivityAt = Date.now();
+                this.mediaCoverActivityTrackId = image.trackId;
+                this.mediaArtError = null;
+                this.log.info('media cover decoded: ' + image.byteLength + ' bytes');
+            }
+        }, (e) => this._mediaArtFailure(e));
 
         this.vstate = new VehicleState(this.log, () => this._guard('vehicle state', () => this._vehicleState()));
         this.cue = new ShiftCue(ctx.dataDir, this.log);
@@ -867,9 +879,14 @@ class HudApp {
         // one-at-a-time SOME/IP setup (signals.js) reaches every vehicle signal before it, whatever this one does
         extra[MEDIA_IF] = {
             $instance: 'HMI_CID',        // the front screen (the unit names its instances; there is no "1")
+            $onReady: (sub) => this.mediaArt.attach(sub.proxy),
             playerMetadata: (v) => this._mediaFeed('meta', v),
             trackProgress: (v) => this._mediaFeed('progress', v),
             coverArt: (v) => this._mediaFeed('cover', v),
+        };
+        extra[MEDIA_PLAYER_IF] = {
+            $instance: 'CarPlayMedia',
+            currentItemMetadata: (v) => this._mediaFeed('mediaFile', v),
         };
         this.car = new Car(this.ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], extra);
         // "Play demo": this.car becomes the show's stand-in (the car's own data unless the show plays)
@@ -1144,6 +1161,7 @@ class HudApp {
         clearInterval(this.claimTimer);
         clearTimeout(this.statusAskT);
         clearTimeout(this.diagTimer); this.diagTimer = null;
+        this.mediaArt.stop();
         this.vstate.stop();
         this.stallTimers.forEach((t) => clearTimeout(t)); this.stallTimers.clear();
         if (this.waze) this._guard('waze stop', () => this.waze.stop());
@@ -2848,23 +2866,17 @@ class HudApp {
      */
     _mediaFeed(kind, v) {
         if (!v || typeof v !== 'object') return;
+        if (kind === 'mediaFile') {
+            const file = CoverArt.coverFile(v);
+            if (file) this.mediaArt.feedFile(file);
+            return;
+        }
         if (v.sink !== undefined && v.sink !== 0 && v.sink !== 'FRONT') return;
         if (kind === 'cover') {
-            try {
-                const bytes = this.mediaArt.feed(v);
-                this.mediaCoverActivityAt = Date.now();
-                const coverTrack = CoverArt.trackId(v);
-                if (coverTrack !== null) this.mediaCoverActivityTrackId = coverTrack;
-                if (!bytes) return;
-                this.mediaCover = bytes;
-                this.mediaCoverTrackId = coverTrack === null ? this.mediaCoverActivityTrackId : coverTrack;
-                this.mediaCoverAt = Date.now();
-                this.mediaCoverRevision++;
-                this.mediaArtError = null;
-                this.log.info('media cover received: ' + bytes.length + ' bytes from the head unit');
-            } catch (e) {
-                this._mediaArtFailure(e);
-            }
+            this.mediaCoverActivityAt = Date.now();
+            const coverTrack = CoverArt.trackId(v);
+            if (coverTrack !== null) this.mediaCoverActivityTrackId = coverTrack;
+            this.mediaArt.feed(v);
             return;
         }
         const m = this.media || (this.media = { title: '', artist: '', elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
@@ -2893,10 +2905,12 @@ class HudApp {
             const lyricOnlyUpdate = !trackChanged && (sameTrack || Boolean(m.artist && artist === m.artist));
             const coverMatchesTrack = Date.now() - this.mediaCoverActivityAt < 5000 &&
                 (track === null || this.mediaCoverActivityTrackId === null || this.mediaCoverActivityTrackId === track);
-            if ((trackChanged || metadataChanged) && !lyricOnlyUpdate && !coverMatchesTrack) {
+            const changedTrack = (trackChanged || metadataChanged) && !lyricOnlyUpdate;
+            if (changedTrack && !coverMatchesTrack) {
                 m.elapsed = 0; m.total = 0; m.moved = 0;
                 this._clearMediaCover();
             }
+            if (changedTrack) this.mediaArt.scheduleRefresh();
             if (track !== null) m.trackId = track;
             m.title = title; m.artist = artist;
         } else {
@@ -2905,6 +2919,7 @@ class HudApp {
                 const coverMatchesTrack = Date.now() - this.mediaCoverActivityAt < 5000 &&
                     (this.mediaCoverActivityTrackId === null || this.mediaCoverActivityTrackId === track);
                 if (!coverMatchesTrack) this._clearMediaCover();
+                this.mediaArt.scheduleRefresh();
                 m.trackId = track;
             }
             const e = Number(v.elapsed), t = Number(v.total);
@@ -2917,15 +2932,11 @@ class HudApp {
     }
 
     _clearMediaCover() {
-        this.mediaArt.reset();
+        this.mediaArt.clear();
         this.mediaCoverTrackId = null;
         this.mediaCoverAt = -Infinity;
         this.mediaCoverActivityAt = -Infinity;
         this.mediaCoverActivityTrackId = null;
-        if (this.mediaCover) {
-            this.mediaCover = null;
-            this.mediaCoverRevision++;
-        }
     }
 
     _mediaArtFailure(e) {

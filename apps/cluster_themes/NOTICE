@@ -64,6 +64,11 @@ Besides its own code, the app ships with:
     from https://github.com/jsbaughman/apps, whose Cluster Themes code is MIT,
     Copyright (c) 2026 bimmer-lab. The MIT terms are reproduced below.
 
+11. The Vector music panel's cover-art event handling, cache, image resizing and
+    fallback reads are adapted from
+    https://github.com/Hyperionism/idrive7-cockpit-plus, GPL-3.0-only.
+    Copyright and license terms are preserved by this app's GPL-3.0-only license.
+
 ----------------------------------------------------------------------------------------------
 MIT License (jsbaughman/apps Cluster Themes)
 

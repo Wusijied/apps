@@ -4,6 +4,7 @@
  *
  *   const car = new Car(ctx, ['rpm', 'speed', 'accel', 'temps', 'gear', 'torque'], extra);
  *   extra (optional) = { iface: { field: fn } }, more fields on the same watches (one proxy per interface);
+ *   extra[iface].$onReady(sub) receives that watch's subscription once it is ready;
  *   a "$pollMs" number in an interface's object re-reads its fields that often (for fields the car never notifies)
  *   car.setRedline(rpm) -> the demo drive revs to this rpm (default 7000)
  *   car.data()      -> { rpm, speed, gLong, gLat, coolant, oil, gear, torque, demo }
@@ -152,10 +153,11 @@ class Car {
         if (groups.includes('torque')) add('de.bmw.infotainment.drivingexcitement.FES', 'statusActualValueTorque2', (v) => { const tq = sc('torque', v.actualValueTorqueCrankshaft); put('torque', tq === null ? null : Math.max(0, tq)); });
         // extra[iface].$pollMs: re-read that interface's fields that often (signals.js), for fields the car never notifies
         // extra[iface].$instance: the instance to subscribe (the one its app.json "_instances" names), "1" by default
-        const pollMs = {}, inst = {};
+        const pollMs = {}, inst = {}, ready = {};
         Object.keys(extra || {}).forEach((iface) => Object.keys(extra[iface]).forEach((f) => {
             if (f === '$pollMs') pollMs[iface] = extra[iface][f];
             else if (f === '$instance') inst[iface] = extra[iface][f];
+            else if (f === '$onReady') ready[iface] = extra[iface][f];
             else add(iface, f, extra[iface][f]);
         }));
         // a parked car sends nothing new for minutes (fields are notified on change), so "no data for
@@ -163,7 +165,13 @@ class Car {
         this.subs = [];
         this.t0 = Date.now();
         Object.keys(watches).forEach((iface) => ctx.signals.watch(iface, inst[iface] || '1', watches[iface], this.log, pollMs[iface] ? { pollMs: pollMs[iface] } : undefined)
-            .then((s) => { this.subs.push(s); this.log.info('signal ' + iface.split('.').pop() + (s.error ? ' error: ' + s.error : ' subscribed')); }));
+            .then((s) => {
+                this.subs.push(s);
+                this.log.info('signal ' + iface.split('.').pop() + (s.error ? ' error: ' + s.error : ' subscribed'));
+                if (typeof ready[iface] === 'function') {
+                    try { ready[iface](s); } catch (e) { this.log.warn('signal ready ' + iface + ': ' + e); }
+                }
+            }));
 
         // demo feed (20 Hz) - also keeps the sim warm so switching is seamless. On a busy or
         // slow CPU the timer fires late; replay every missed 50 ms step (up to 3 s) with its own
