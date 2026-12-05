@@ -3859,8 +3859,7 @@ void main() {
 const VIBASE = `// The Viaggio theme's backdrop in one cluster-render "effect" layer (GLSL ES 1.00), layout made by tools/gen_viaggio.py:
 // Waze's map through the whole panel while it shows (u_hole), darkened toward its edges round the car's arrow (and a
 // step more at night), or a dark backdrop while it doesn't; the tach's soft shadow on it; a rounded glass bar for the
-// gauges with a fine line of the face's colour along its top; the turn card's dark rounded plate while a turn shows,
-// its edge glowing in the face's colour when the turn is near. The tach, the words and the turn picture are layers over it.
+// gauges with a fine line of the face's colour along its top. The tach and the words are layers over it.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -3872,9 +3871,7 @@ uniform vec4 u_geo;     // the tach: centre x, y, its housing's radius; night 0 
 uniform vec4 u_hole;    // the map: x, y, w, h while it shows (w 0: none)
 uniform vec2 u_aim;     // the car's arrow on the panel (the vignette's middle)
 uniform vec4 u_bar;     // the gauges' bar: x0, y0, x1, y1
-uniform vec4 u_card;    // the turn card: x0, y0, x1, y1
-uniform vec2 u_cardS;   // the card: shown 0 / 1, near 0 / 1
-uniform vec3 u_face;    // the face's colour (the bar's line, the near card's edge)
+uniform vec3 u_face;    // the face's colour (the bar's line)
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
 float rbox(vec2 p, vec2 c, vec2 h, float r) { vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -3906,7 +3903,7 @@ void main() {
     float sd = length((p - u_geo.xy - vec2(0.0, 10.0)) * vec2(1.0, 0.92)) - u_geo.z;
     float sh = clamp(1.0 - sd / 34.0, 0.0, 1.0) * 0.85;
     if (mapOn) a = a + (1.0 - a) * sh; else c *= 1.0 - sh;
-    // pieces over it: the gauges' glass bar, the turn card
+    // pieces over it: the gauges' glass bar
     vec3 pc = vec3(0.0);
     float pa = 0.0;
     vec2 bh = (u_bar.zw - u_bar.xy) * 0.5;
@@ -3917,18 +3914,6 @@ void main() {
         g = mix(g, vec3(0.39, 0.39, 0.42), cov(abs(bd + 0.5) - 0.5));
         g = mix(g, u_face, cov(abs(p.y - u_bar.y - 4.0) - 1.0) * step(u_bar.x + 40.0, p.x) * step(p.x, u_bar.z - 40.0) * 0.82);
         pc = g; pa = cov(bd);
-    }
-    if (u_cardS.x > 0.5) {
-        vec2 ch = (u_card.zw - u_card.xy) * 0.5;
-        float cd = rbox(p, u_card.xy + ch, ch, 16.0);
-        float nr = u_cardS.y;
-        float glow = nr * exp(-max(cd, 0.0) / 8.0) * 0.55 * step(0.0, cd);
-        if (glow > 0.003) { pc = mix(pc, u_face, glow / max(glow + pa * (1.0 - glow), 0.001)); pa = pa + (1.0 - pa) * glow; }
-        if (cd < 1.0) {
-            vec3 k = vec3(0.039, 0.039, 0.047);
-            k = mix(k, mix(vec3(0.353, 0.353, 0.376), u_face, nr), cov(abs(cd + 0.5) - 0.5 - nr * 0.5));
-            pc = k; pa = cov(cd) * 0.94 + nr * cov(cd) * 0.06;
-        }
     }
     // put the pieces over what lies under them (straight alpha)
     float oa = pa + a * (1.0 - pa);

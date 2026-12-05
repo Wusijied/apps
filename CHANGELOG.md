@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 5 2026
+
+- **Cluster Themes 0.19.28:** remove turn-direction prompts and the turn card from the Viaggio theme.
+
 ## Dec 4 2026
 
 - **Cluster Themes 0.19.27:** add Viaggio with turn directions and the Vector-style bottom strip; improve quick readout and page rendering responsiveness. Not yet tested on a car.

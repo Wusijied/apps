@@ -163,7 +163,7 @@ const THEMES = {
         numRed: [150, 20, 14, 255], numRedB: [215, 26, 18, 255], numWhite: [240, 240, 244, 255],
     },
     // Viaggio (layout viaggio.json, tools/gen_viaggio.py): Waze's map over the whole panel, a small rev counter in a glass
-    // housing (its face white, yellow, silver, red or black: "viaggioFace"), a glass gauge bar, the next turn's card.
+    // housing (its face white, yellow, silver, red or black: "viaggioFace") and a glass gauge bar.
     viaggio: {
         name: 'Viaggio',
         fg: [240, 240, 244, 255], dim: [170, 170, 176, 255], track: [38, 38, 42, 255], arc: [240, 240, 244, 255],

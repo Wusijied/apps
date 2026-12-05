@@ -10,55 +10,17 @@ Module._load = function (request, parent, isMain) {
     }
     return load.call(this, request, parent, isMain);
 };
-let HudApp, Pic, Canvas;
+let HudApp;
 try {
     HudApp = require('../shared/hud');
-    Pic = require('../shared/hud_nav');
-    Canvas = require('../kit/runtime/canvas').Canvas;
 } finally {
     Module._load = load;
 }
 
 const hud = Object.create(HudApp.prototype);
-let wanted, mode = 'route', turn = Pic.SAMPLE;
-hud.setting = () => mode;
 hud.theme = { fg: [255, 255, 255, 255] };
 hud.widgets = new Map();
-hud._navMods = () => ({ Pic, Canvas, Nav: { start(ctx, log, opts) {
-    wanted = opts.wanted;
-    return { view: () => ({ show: turn }) };
-} } });
-const writes = [];
-const x = { w: { id: 'turn', type: 'nav', w: 200, h: 76 }, ref: 1, c: { pixels(ref, rects, data) { writes.push({ rects, data }); } }, lastPaint: 0, last: null };
-hud.widgets.set('turn', x);
-hud._navCreate(x);
-assert(wanted());
-hud._navUpdate(x, 1000, true);
-assert.strictEqual(hud.navNow, turn);
-assert.strictEqual(writes.length, 1);
-hud._navUpdate(x, 2000, false);
-assert.strictEqual(writes.length, 1);
-turn = null;
-hud._navUpdate(x, 3000, false);
-assert.strictEqual(hud.navNow, null);
-assert.strictEqual(writes.length, 2);
-mode = 'off';
-assert(!wanted());
-mode = 'route';
-hud.widgets.clear();
-assert(!wanted());
-
 const calls = [];
-const base = { w: { type: 'vibase' }, last: null, ref: 2, c: { uniform(ref, key, value) { calls.push([key, value]); } } };
-hud.navNow = { dist: '100', unit: 'm' };
-hud._update(base, 0, false);
-assert.deepStrictEqual(calls.pop(), ['u_cardS', [1, 1]]);
-hud.navNow = { dist: '1', unit: 'mi' };
-hud._update(base, 0, false);
-assert.deepStrictEqual(calls.pop(), ['u_cardS', [1, 0]]);
-hud.navNow = null;
-hud._update(base, 0, false);
-assert.deepStrictEqual(calls.pop(), ['u_cardS', [0, 0]]);
 
 const tach = { w: { type: 'vitach', x: 32, y: 258, tach: [236, 462, 170] }, ref: 3, last: null,
     c: { uniform(ref, key, value) { calls.push([key, value]); } } };
@@ -101,8 +63,10 @@ try {
 }
 
 const layout = require('../apps/cluster_themes/hud/layouts/viaggio.json');
-for (const map of [false, true]) for (const nav of [false, true]) for (const keepStrip of [false, true]) {
-    hud.setting = (key) => key === 'mapUp' ? map : key === 'navDirections' ? (nav ? 'route' : 'off') : true;
+assert(!layout.widgets.some((w) => w.type === 'nav'));
+assert(!Object.hasOwn(layout.widgets.find((w) => w.type === 'vibase'), 'card'));
+for (const map of [false, true]) for (const keepStrip of [false, true]) {
+    hud.setting = (key) => key === 'mapUp' ? map : true;
     const shown = layout.widgets.filter((w) => !(w.toggle && !hud._toggleOn(w.toggle)) && !(keepStrip && w.stripRow))
         .map((w) => Object.assign({}, w));
     let fits = false;

@@ -44,13 +44,12 @@ themes.forEach((name) => {
     layout.widgets.forEach((widget) => {
         if (!imageTypes.has(widget.type)) assert(shaders[widget.type], name + ' needs shader ' + widget.type);
         if (widget.font) assert(fs.existsSync(path.join(hudDir, 'fonts', widget.font + '.json')), name + ' needs font ' + widget.font);
-        if (widget.type === 'nav') assert.strictEqual(name, 'viaggio', 'only Viaggio should include a turn prompt widget');
+        assert.notStrictEqual(widget.type, 'nav', name + ' should not include a turn prompt widget');
         if (typeof widget.text === 'string') Array.from(widget.text.matchAll(/\{\{([^}]+)\}\}/g), (match) => tokens.add(match[1]));
         (widget.toggle || '').split('&').filter(Boolean).forEach((part) => {
             const key = part.replace(/^!?/, '').split('=', 1)[0];
             assert(settingKeys.has(key) || specialSettings.includes(key), name + ' has unknown toggle setting ' + key);
         });
-        assert(JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'viaggio.json'), 'utf8')).widgets.some((widget) => widget.type === 'nav'));
     });
 
     tokens.forEach((token) => assert(tokenCases.has(token) || tokenPrefixes.some((prefix) => token.indexOf(prefix) === 0),

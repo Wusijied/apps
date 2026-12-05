@@ -45,7 +45,7 @@ const TYPES = {
     robase: ['geo', 'rows', 'prog', 'left', 'bars'],
     ropod: ['tach'],
     rogear: ['disc'],
-    vibase: ['geo', 'aim', 'bar', 'card'],
+    vibase: ['geo', 'aim', 'bar'],
     vitach: ['tach'],
     nav: [],
     adash: ['rail', 'scale', 'car', 'fuel'],

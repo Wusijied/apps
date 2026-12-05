@@ -14,7 +14,7 @@ Every theme fills the cluster and shows its own clock, range and outside tempera
 
 ### Viaggio
 
-A map-focused theme with a glass tachometer, configurable face colour and a turn card. Directions depend on guidance provided by the car or phone; Waze over CarPlay does not provide turn directions. The card can show throughout a route, only near turns, or be turned off.
+A map-focused theme with a glass tachometer and configurable face colour, without turn-direction prompts.
 
 ### GT3
 

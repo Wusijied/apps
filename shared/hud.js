@@ -2519,8 +2519,6 @@ class HudApp {
             c.uniform(ref, 'u_geo', w.geo.concat([this.nightOn ? 1 : 0]));
             c.uniform(ref, 'u_aim', w.aim);
             c.uniform(ref, 'u_bar', w.bar);
-            c.uniform(ref, 'u_card', w.card);
-            c.uniform(ref, 'u_cardS', [0, 0]);
             c.uniform(ref, 'u_face', this.setting('viaggioFace') === 'black' || this.setting('viaggioFace') === 'red' ? VIAGGIO_FACES.yellow.face : F.face);
             c.uniform(ref, 'u_hole', this._hole(w));
         } else if (w.type === 'vitach') {
@@ -3338,14 +3336,6 @@ class HudApp {
             x.c.uniform(x.ref, 'u_tyre', ts);
             const F = w.fuel;
             x.c.uniform(x.ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2] - w.y, fl]);
-        } else if (w.type === 'vibase') {
-            const m = this.navNow, distance = m && parseFloat(m.dist);
-            const metres = isNum(distance) ? distance * ({ km: 1000, m: 1, mi: 1609.344, yd: 0.9144, ft: 0.3048 }[m.unit] || 1) : null;
-            const st = [m ? 1 : 0, isNum(metres) && metres <= 152 ? 1 : 0];
-            const key = st.join('|');
-            if (!force && key === x.last) return;
-            x.last = key;
-            x.c.uniform(x.ref, 'u_cardS', st);
         } else if (w.type === 'vitach') {
             const tach = this._tachUniform(x);
             if (!force && tach[1][3] === x.last) return;
