@@ -12,6 +12,10 @@ Redraws the whole instrument cluster in a theme of your choice. Open **Cluster T
 
 Every theme fills the cluster and shows its own clock, range and outside temperature along the bottom, in the theme's style. Only BMW's gear letter at the bottom right stays uncovered: when a theme covers it, BMW draws a black box over the theme (issue #5). Every theme shows the drive mode (Comfort, Sport and so on) next to the gear. On M cars and some others, like the G22 4 Series, BMW still draws two boxes; turn on Leave BMW's bottom strip clear and the theme ends just above BMW's strip, which then shows BMW's own clock, range and outside temperature.
 
+### Viaggio
+
+A map-focused theme with a glass tachometer, configurable face colour and a turn card. Directions depend on guidance provided by the car or phone; Waze over CarPlay does not provide turn directions. The card can show throughout a route, only near turns, or be turned off.
+
 ### GT3
 
 A race dash.

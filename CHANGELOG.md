@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 4 2026
 
+- **Cluster Themes 0.19.27:** add Viaggio with turn directions and the Vector-style bottom strip; improve quick readout and page rendering responsiveness. Not yet tested on a car.
 - **Cluster Themes 0.19.26:** add cover-art display to Giallo and Rosso at their existing music positions, using the same HmiMediaState / MediaPlayer interface as Vector.
 - **Cluster Themes 0.19.25:** remove map-in-dashboard music covers and restore the original music-cover position.
 - **Cluster Themes 0.19.24:** refine shared music-cover handling across themes and prevent the original Vector background from overlapping displayed cover art.

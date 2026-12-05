@@ -390,9 +390,20 @@ class ClusterRender extends EventEmitter {
      * the newest video frame of each layer. */
     _pump() {
         if (!this.sock || !this.ready) return;
+        this._pumpImages(false);
+        this._pumpImages(true);
+        for (const ref of Array.from(this.pendingFrames.keys())) {
+            if (this.blocked) break;
+            const m = this.pendingFrames.get(ref);
+            this.pendingFrames.delete(ref);
+            if (!this.sock.write(m)) this.blocked = true;
+        }
+    }
+
+    _pumpImages(whole) {
         this.layers.forEach((l, ref) => {
             if (this.blocked || (l.kind !== 'image' && l.kind !== 'asset') || !(l.whole || l.dirty.length) ||
-                this._held(ref)) return;
+                !!l.whole !== whole || this._held(ref)) return;
             const rects = l.whole ? [] : l.dirty;
             let px;
             if (l.whole) {
@@ -412,12 +423,6 @@ class ClusterRender extends EventEmitter {
             l.dirtyBytes = 0;
             if (!this.sock.write(frameMessage(ref, 0, rects, px))) this.blocked = true;
         });
-        for (const ref of Array.from(this.pendingFrames.keys())) {
-            if (this.blocked) break;
-            const m = this.pendingFrames.get(ref);
-            this.pendingFrames.delete(ref);
-            if (!this.sock.write(m)) this.blocked = true;
-        }
     }
 
     _layerMsg(ref, l) {

@@ -3856,4 +3856,141 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR };
+const VIBASE = `// The Viaggio theme's backdrop in one cluster-render "effect" layer (GLSL ES 1.00), layout made by tools/gen_viaggio.py:
+// Waze's map through the whole panel while it shows (u_hole), darkened toward its edges round the car's arrow (and a
+// step more at night), or a dark backdrop while it doesn't; the tach's soft shadow on it; a rounded glass bar for the
+// gauges with a fine line of the face's colour along its top; the turn card's dark rounded plate while a turn shows,
+// its edge glowing in the face's colour when the turn is near. The tach, the words and the turn picture are layers over it.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_geo;     // the tach: centre x, y, its housing's radius; night 0 / 1
+uniform vec4 u_hole;    // the map: x, y, w, h while it shows (w 0: none)
+uniform vec2 u_aim;     // the car's arrow on the panel (the vignette's middle)
+uniform vec4 u_bar;     // the gauges' bar: x0, y0, x1, y1
+uniform vec4 u_card;    // the turn card: x0, y0, x1, y1
+uniform vec2 u_cardS;   // the card: shown 0 / 1, near 0 / 1
+uniform vec3 u_face;    // the face's colour (the bar's line, the near card's edge)
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float rbox(vec2 p, vec2 c, vec2 h, float r) { vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+
+void main() {
+    vec2 p = v_uv * u_size;
+    float night = u_geo.w;
+    bool mapUp = u_hole.z > 0.0;
+    bool mapOn = mapUp && p.x >= u_hole.x && p.y >= u_hole.y && p.x <= u_hole.x + u_hole.z && p.y <= u_hole.y + u_hole.w;
+    // what lies under the pieces: the map darkened toward its edges (alpha: how dark), or the dark backdrop
+    vec3 c = vec3(0.024, 0.027, 0.04);
+    float a = 1.0;
+    if (mapOn) {
+        float dd = pow((p.x - u_aim.x) / 1050.0, 2.0) + pow((p.y - u_aim.y) / 520.0, 2.0);
+        a = pow(clamp((dd - 0.12) / 0.9, 0.0, 1.0), 1.3) * 0.82;
+        a = a + (1.0 - a) * 0.28 * night;
+        // its sides fade into black over 170 px, its top and foot a little
+        float e = clamp(min(p.x - u_hole.x, u_hole.x + u_hole.z - p.x) / 170.0, 0.0, 1.0);
+        e = e * e * (3.0 - 2.0 * e);
+        a = 1.0 - (1.0 - a) * e * (1.0 - 0.35 * clamp((abs(p.y - 300.0) - 230.0) / 130.0, 0.0, 1.0));
+    } else if (mapUp) {
+        c = vec3(0.024, 0.027, 0.04);
+    } else {
+        float t = exp(-pow((p.x - 1000.0) / 900.0, 2.0) - pow((p.y - 330.0) / 420.0, 2.0));
+        c = vec3(0.039, 0.039, 0.051) + vec3(0.063, 0.063, 0.078) * t;
+        c = mix(c, u_face, cov(abs(p.y - 452.0) - 0.5) * step(860.0, p.x) * step(p.x, 1160.0) * 0.8);
+    }
+    // the tach's shadow (its housing covers the rest)
+    float sd = length((p - u_geo.xy - vec2(0.0, 10.0)) * vec2(1.0, 0.92)) - u_geo.z;
+    float sh = clamp(1.0 - sd / 34.0, 0.0, 1.0) * 0.85;
+    if (mapOn) a = a + (1.0 - a) * sh; else c *= 1.0 - sh;
+    // pieces over it: the gauges' glass bar, the turn card
+    vec3 pc = vec3(0.0);
+    float pa = 0.0;
+    vec2 bh = (u_bar.zw - u_bar.xy) * 0.5;
+    float bd = rbox(p, u_bar.xy + bh, bh, bh.y);
+    if (bd < 1.0) {
+        float t = (p.y - u_bar.y) / (u_bar.w - u_bar.y);
+        vec3 g = vec3(0.063 + 0.086 * max(0.0, 1.0 - t * 2.2)) * (1.0 - 0.35 * night);
+        g = mix(g, vec3(0.39, 0.39, 0.42), cov(abs(bd + 0.5) - 0.5));
+        g = mix(g, u_face, cov(abs(p.y - u_bar.y - 4.0) - 1.0) * step(u_bar.x + 40.0, p.x) * step(p.x, u_bar.z - 40.0) * 0.82);
+        pc = g; pa = cov(bd);
+    }
+    if (u_cardS.x > 0.5) {
+        vec2 ch = (u_card.zw - u_card.xy) * 0.5;
+        float cd = rbox(p, u_card.xy + ch, ch, 16.0);
+        float nr = u_cardS.y;
+        float glow = nr * exp(-max(cd, 0.0) / 8.0) * 0.55 * step(0.0, cd);
+        if (glow > 0.003) { pc = mix(pc, u_face, glow / max(glow + pa * (1.0 - glow), 0.001)); pa = pa + (1.0 - pa) * glow; }
+        if (cd < 1.0) {
+            vec3 k = vec3(0.039, 0.039, 0.047);
+            k = mix(k, mix(vec3(0.353, 0.353, 0.376), u_face, nr), cov(abs(cd + 0.5) - 0.5 - nr * 0.5));
+            pc = k; pa = cov(cd) * 0.94 + nr * cov(cd) * 0.06;
+        }
+    }
+    // put the pieces over what lies under them (straight alpha)
+    float oa = pa + a * (1.0 - pa);
+    vec3 oc = (pc * pa + c * a * (1.0 - pa)) / max(oa, 0.001);
+    gl_FragColor = vec4(clamp(oc, 0.0, 1.0), oa);
+}
+`;
+
+const VITACH = `// The Viaggio theme's rev counter (GLSL ES 1.00): a smoked glass housing with a lit edge, a grey bezel, a black face
+// with a band in the face's colour (white, yellow, silver, red or black: u_face; warmer and dimmer at night) and its
+// top in the zone's colour, fine white marks, a red arc from 7 to 8, a red needle to the revs, a black middle and the
+// foot cut away for the gear. The numbers and the words are layers over it.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_tach;    // centre x, y (this layer), the face's radius, revs 0..1 of 0..8
+uniform vec3 u_face;    // the band's colour
+uniform vec3 u_zone;    // its top's (6.7..8)
+uniform vec4 u_misc;    // night 0 / 1, a white needle 0 / 1 (the red face), 0, 0
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec3 put(vec3 c, vec3 k, float a) { return mix(c, k, clamp(a, 0.0, 1.0)); }
+
+void main() {
+    vec2 q = v_uv * u_size - u_tach.xy;
+    float R = u_tach.z, r = length(q);
+    if (r > R + 33.0) { gl_FragColor = vec4(0.0); return; }
+    float a = degrees(atan(q.x, -q.y)), up = clamp(-q.y / max(r, 1.0), -1.0, 1.0);
+    vec3 face = u_face, zone = u_zone;
+    if (u_misc.x > 0.5) { face *= vec3(0.92, 0.72, 0.5); zone *= vec3(0.9, 0.75, 0.6); }
+    vec3 c = vec3(0.086, 0.09, 0.106);                                   // the housing
+    c = put(c, vec3(0.275 + 0.59 * pow(max(up, 0.0), 2.0)), cov(abs(r - R - 31.0) - 1.0));
+    c = put(c, vec3(0.141, 0.141, 0.157), cov(r - R - 18.0));            // the bezel
+    c = put(c, vec3(0.47, 0.47, 0.494), cov(abs(r - R - 18.0) - 1.0));
+    if (r < R + 0.5) {
+        vec3 f = vec3(0.039, 0.039, 0.043);
+        float f8 = (a + 127.0) / 254.0;
+        float r0 = R * 0.53, r1 = R * 0.86;
+        if (r > r0 && r < r1 && f8 >= 0.0 && f8 <= 1.0) f = f8 < 0.84 ? face : zone;
+        // the foot cut away (the gear's place), the middle black
+        if (abs(a) > 150.0 && r > r0 - 2.0) f = vec3(0.039, 0.039, 0.043);
+        if (r < r0) f = vec3(0.047, 0.047, 0.051);
+        // the marks: a long one each thousand, short ones each hundred, to 7
+        float m = 254.0 / 80.0, k = (a + 127.0) / m, mk = abs(fract(k + 0.5) - 0.5) * radians(m) * r;
+        bool big = abs(mod(floor(k + 0.5), 10.0)) < 0.5;
+        if (k > -0.5 && k < 70.5) f = put(f, vec3(0.9, 0.9, 0.918), cov(mk - (big ? 2.0 : 0.5)) * step(R - (big ? 16.0 : 11.0), r) * step(r, R - 4.0));
+        // the red arc 7..8
+        f = put(f, vec3(0.9, 0.133, 0.11), cov(abs(r - R + 12.0) - 4.0) * step(-127.0 + 254.0 * 7.0 / 8.0, a) * step(a, 127.0));
+        // the needle to the revs, over the band
+        float na = radians(-127.0 + 254.0 * u_tach.w);
+        vec2 nd = vec2(sin(na), -cos(na));
+        float al = dot(q, nd), pe = abs(dot(q, vec2(-nd.y, nd.x)));
+        f = put(f, mix(vec3(0.784, 0.078, 0.063), vec3(0.96), u_misc.y), cov(pe - 2.0) * step(r0, al) * step(al, r1));
+        c = f;
+    }
+    c = put(c, vec3(0.031), cov(abs(r - R) - 0.8) * 0.8);
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), cov(r - R - 33.0));
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };

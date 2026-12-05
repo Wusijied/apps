@@ -27,6 +27,7 @@ const badges = require('./badges');
 const tz = require('./tz');
 
 const W = 1600, H = 520;
+const PAGE_IDLE_MS = 500;           // with nothing changed, the page is drawn again this often (else on every change)
 const A = G.withAlpha;
 const C = {
     bg: '#05070a', glow: '#0d1a2e', text: '#eef2f8', dim: '#8a96a8', label: '#6f7b8f', line: '#ffffff12',
@@ -72,13 +73,23 @@ class Page {
 
     start() {
         const ctx = this.ctx;
-        this.loop = ctx.loop('MAIN', 10, () => this.render());
+        // drawn when something changed (kick: a tap, a setting, the status, the layout) and otherwise twice a second for the
+        // live bits (the demo's countdown, values on the tabs). The kit's loop runs at the renderer's frame rate (up to
+        // 60 fps) while the page shows, and a whole page every frame took the car's processor from the cluster drawing,
+        // which shares it: the speed and gear lagged while the page was open, so most of all while switching themes (0.33.3)
+        this.dirty = true; this.drawnAt = 0;
+        this.loop = ctx.loop('MAIN', 10, () => {
+            const now = Date.now();
+            if (!this.dirty && now - this.drawnAt < PAGE_IDLE_MS) return null;
+            this.dirty = false; this.drawnAt = now;
+            return this.render();
+        });
         ctx.settings.onChange(() => this.kick());
         ctx.onLayout(() => this.kick());
         this.hud.onStatus(() => this.kick());
         this.render();
     }
-    kick() { if (this.loop && this.loop.kick) this.loop.kick(); }
+    kick() { this.dirty = true; if (this.loop && this.loop.kick) this.loop.kick(); }
 
     /* ---------- settings ---------- */
     get(k) { return this.hud.setting(k); }

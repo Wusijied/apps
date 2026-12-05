@@ -297,11 +297,18 @@ const GIALLO_FACES = {
 const HEXA_PEAK_HOLD = 2500;
 const REV_PEAK_DROP = 0.06, REV_PEAK_HOLD = 400, REV_PEAK_FADE = 1000, REV_PEAK_MIN = 0.45;   // Vetro's lit ladder: its peak mark
 const ROSSO_PEAK_HOLD = 4000, GEAR_SLIDE_MS = 260, ROSSO_FUEL_LOW = 0.1, ROSSO_HOT_C = 118;
+const VIAGGIO_FACES = {
+    white: { face: [0.93, 0.93, 0.94], zone: [1.0, 0.55, 0.24] },
+    yellow: { face: [1.0, 0.737, 0.086], zone: [0.969, 0.5, 0.094] },
+    silver: { face: [0.745, 0.753, 0.776], zone: [0.9, 0.43, 0.16] },
+    red: { face: [0.8, 0.118, 0.102], zone: [0.55, 0.055, 0.047] },
+    black: { face: [0.157, 0.157, 0.169], zone: [0.47, 0.118, 0.055] },
+};
 const TUNE_STALE_MS = 6000, TUNE_RAIL_MAX = 35;   // legacy Vetro tokens; the upstream DME reader is not included
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, garland: true };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, garland: true, nav: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -1017,6 +1024,7 @@ class HudApp {
         this.started = true;
         this.clients.forEach((c) => c.connect());
         this.tickTimer = setInterval(() => this._guard('tick', () => this._tick()), TICK_MS);
+        this.quickTimer = setInterval(() => this._guard('quick tick', () => this._quickTick()), 10);
         // Auto theme: check for sunrise / sunset once a minute; the status line too
         this.themeTimer = setInterval(() => this._guard('theme check', () => {
             if (this._themeName() !== this.themeName || this._nightDim() !== this.nightOn || this._hudHoliday() !== (this.hudHoliday || null) ||
@@ -1053,6 +1061,17 @@ class HudApp {
         const r = { conn: this._connOf(w), x: Math.round(w.hole[0] + inset), y: Math.round(w.hole[1] + inset),
             w: Math.round(w.hole[2] - 2 * inset), h: Math.round(w.hole[3] - 2 * inset) };
         if (r.w < 64 || r.h < 32) return null;
+        if (Array.isArray(w.holeAim) && w.holeAim.length === 2 && w.holeAim.every((v) => isNum(v) && v >= 0 && v <= 1)) {
+            const [ax, ay] = w.holeAim, aspect = r.w / r.h;
+            const sw = Math.min(MAP_SLOT[2] / 2 / Math.max(ax, 1 - ax),
+                MAP_SLOT[3] / 2 / Math.max(ay, 1 - ay) * aspect);
+            const sh = sw / aspect;
+            r.src_w = Math.round(sw);
+            r.src_h = Math.round(sh);
+            r.src_x = Math.max(0, Math.min(MAP_SLOT[2] - r.src_w, Math.round(MAP_SLOT[2] / 2 - ax * sw)));
+            r.src_y = Math.max(0, Math.min(MAP_SLOT[3] - r.src_h, Math.round(MAP_SLOT[3] / 2 - ay * sh)));
+            return r;
+        }
         const k = Math.max(1, r.w / MAP_SLOT[2], r.h / MAP_SLOT[3]);
         r.src_w = Math.min(MAP_SLOT[2], Math.round(r.w / k));
         r.src_h = Math.min(MAP_SLOT[3], Math.round(r.h / k));
@@ -1155,6 +1174,7 @@ class HudApp {
 
     stop() {
         clearInterval(this.tickTimer);
+        clearInterval(this.quickTimer);
         clearInterval(this.themeTimer);
         clearInterval(this.statusTimer);
         clearInterval(this.dmeTimer);
@@ -1165,6 +1185,7 @@ class HudApp {
         this.vstate.stop();
         this.stallTimers.forEach((t) => clearTimeout(t)); this.stallTimers.clear();
         if (this.waze) this._guard('waze stop', () => this.waze.stop());
+        if (this.directions) this._guard('directions stop', () => this.directions.stop());
         this._guard('screen stop', () => this.screen.stop());
         this.clients.forEach((c) => c.close());
         this.atlases.clear();
@@ -2043,6 +2064,7 @@ class HudApp {
         this._layerRefs().forEach((r) => r.c.drop(r.ref));
         this.placed = [];
         this.widgets.clear();
+        this.navNow = null;
         this.sheets = [];
         this.pixelBytes = 0;
         this.layerStates.clear();
@@ -2195,7 +2217,7 @@ class HudApp {
         };
         widgets.forEach((w) => {
             const klass = w.class || 'content', z = w.z || 0, conn = this._connOf(w);
-            if (!IMAGE_TYPES[w.type] || w.own === true) { plan.push({ kind: 'layer', w, klass, z, conn }); return; }
+            if (!IMAGE_TYPES[w.type] || w.own === true || w.type === 'nav') { plan.push({ kind: 'layer', w, klass, z, conn }); return; }
             let after = -1;
             plan.forEach((e, i) => {
                 if (e.klass !== klass || e.z !== z || e.conn !== conn) return;
@@ -2283,7 +2305,7 @@ class HudApp {
         else {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
-            if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, base));
+            if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
             else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : shaders[w.type] }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
@@ -2305,6 +2327,7 @@ class HudApp {
                     ' px; the glyphs keep their shape at w ' + x.cells * a.cellW + ', h ' + a.cellH);
             }
         } else if (w.type === 'gridlabels') this._paintGridLabels(x);
+        else if (w.type === 'nav') this._navCreate(x);
         else if (w.type === 'garland') { x.tw = new Garland.Twinkle(w); this._blit(x, null, Garland.paint(w, x.tw.lvl, null)); }
         else if (w.type === 'icon' && w.icon === 'carTop') this._blit(x, null, paintCarTop(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
@@ -2490,6 +2513,23 @@ class HudApp {
             c.uniform(ref, 'u_ang', [T[3], T[4], T[5], 0]);
             if (w.type === 'giface') { c.uniform(ref, 'u_face', F.face); c.uniform(ref, 'u_zone', F.zone); c.uniform(ref, 'u_shift', [0, 0]); }
             else c.uniform(ref, 'u_col', F.needle);
+        } else if (w.type === 'vibase') {
+            const F = VIAGGIO_FACES[this.setting('viaggioFace')] || VIAGGIO_FACES.yellow;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_geo', w.geo.concat([this.nightOn ? 1 : 0]));
+            c.uniform(ref, 'u_aim', w.aim);
+            c.uniform(ref, 'u_bar', w.bar);
+            c.uniform(ref, 'u_card', w.card);
+            c.uniform(ref, 'u_cardS', [0, 0]);
+            c.uniform(ref, 'u_face', this.setting('viaggioFace') === 'black' || this.setting('viaggioFace') === 'red' ? VIAGGIO_FACES.yellow.face : F.face);
+            c.uniform(ref, 'u_hole', this._hole(w));
+        } else if (w.type === 'vitach') {
+            const F = VIAGGIO_FACES[this.setting('viaggioFace')] || VIAGGIO_FACES.yellow;
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_tach', [w.tach[0] - w.x, w.tach[1] - w.y, w.tach[2], 0]);
+            c.uniform(ref, 'u_face', F.face);
+            c.uniform(ref, 'u_zone', F.zone);
+            c.uniform(ref, 'u_misc', [this.nightOn ? 1 : 0, this.setting('viaggioFace') === 'red' ? 1 : 0, 0, 0]);
         } else if (w.type === 'robase') {
             // Rosso's backdrop (tools/gen_rosso.py): "geo" [tach cx, cy, the panels' cut radius, the dark disc's], "rows"
             // [bars' x0, x1, first y, step], "bars" (4: { signal, min, max, alt... }), "prog" [x0, x1, y], "left"
@@ -3007,6 +3047,16 @@ class HudApp {
         this.widgets.forEach((x) => this._guard('widget ' + x.w.id, () => this._update(x, now, false)));
     }
 
+    _quickTick() {
+        if (!this.client.ready) return;
+        const now = Date.now();
+        this.widgets.forEach((x) => {
+            if (x.w.type === 'text' && x.w.rate && x.w.rate < TICK_MS) {
+                this._guard('widget ' + x.w.id, () => this._update(x, now, false));
+            }
+        });
+    }
+
     /** This drive's distance and moving time (the car's own data only; standing still doesn't count). */
     _trip(now) {
         const d = this.car.data(), dt = this.tripT ? Math.min(1000, now - this.tripT) : 0;
@@ -3055,7 +3105,8 @@ class HudApp {
             if (!force && s === x.last) return;
             x.last = s; x.lastPaint = now;
             x.c.uniform(x.ref, 'u_text', this._atlasCodes(x, s), { type: 'vec4' });
-        } else if (w.type === 'garland') this._garlandTick(x, now);
+        } else if (w.type === 'nav') this._navUpdate(x, now, force);
+        else if (w.type === 'garland') this._garlandTick(x, now);
         else if (w.type === 'text') {
             if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
             let s = smartTemps.hidden(this, w) || !this._shownNow(w) ? '' : this._resolve(w.text);
@@ -3287,6 +3338,19 @@ class HudApp {
             x.c.uniform(x.ref, 'u_tyre', ts);
             const F = w.fuel;
             x.c.uniform(x.ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2] - w.y, fl]);
+        } else if (w.type === 'vibase') {
+            const m = this.navNow, distance = m && parseFloat(m.dist);
+            const metres = isNum(distance) ? distance * ({ km: 1000, m: 1, mi: 1609.344, yd: 0.9144, ft: 0.3048 }[m.unit] || 1) : null;
+            const st = [m ? 1 : 0, isNum(metres) && metres <= 152 ? 1 : 0];
+            const key = st.join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_cardS', st);
+        } else if (w.type === 'vitach') {
+            const tach = this._tachUniform(x);
+            if (!force && tach[1][3] === x.last) return;
+            x.last = tach[1][3];
+            x.c.uniform(x.ref, tach[0], tach[1]);
         } else if (w.type === 'robase') {
             // Rosso: the carbon's light (the revs), the shift flash on the outlines, the bars and their peaks, the progress
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;
@@ -3647,6 +3711,50 @@ class HudApp {
     /** The shift lights count in (setting "shiftCue" on "countin", the default), else the fixed rpm band. */
 
 
+    _navMods() {
+        if (!this.navMods) this.navMods = { Nav: require('./nav'), Pic: require('./hud_nav'), Canvas: require('./kit/canvas').Canvas };
+        return this.navMods;
+    }
+
+    _navMode() { const m = this.setting('navDirections'); return m === 'off' || m === 'near' ? m : 'route'; }
+
+    _navSource() {
+        if (!this.directions) {
+            const wanted = () => this._navMode() !== 'off' && Array.from(this.widgets.values()).some((x) => x.w.type === 'nav' && this._shownNow(x.w));
+            this.directions = this._navMods().Nav.start(this.ctx, this.log, { wanted });
+        }
+        return this.directions;
+    }
+
+    _navImage(w) {
+        const P = this._navMods().Pic;
+        return { iw: P.NW, ih: P.NH, sampling: w.w === P.NW && w.h === P.NH ? 'nearest' : 'bilinear' };
+    }
+
+    _navCreate(x) {
+        const M = this._navMods();
+        x.cv = new M.Canvas(M.Pic.NW, M.Pic.NH);
+        this._navSource();
+    }
+
+    _navUpdate(x, now, force) {
+        if (!force && now - x.lastPaint < TEXT_MS) return;
+        x.lastPaint = now;
+        const M = this._navMods(), view = this._navSource().view(this._navMode());
+        const m = this._shownNow(x.w) && view && view.show;
+        this.navNow = m || null;
+        const opts = { color: color(this.theme, x.w.color || 'fg'), align: x.w.align === 'left' ? 'left' : 'right' };
+        const key = m ? M.Pic.navKey(m, opts) : '';
+        if (!force && key === x.last) return;
+        x.last = key;
+        M.Pic.drawNav(x.cv, m || null, opts);
+        const buf = Buffer.from(x.cv.d), was = x.px;
+        x.px = buf;
+        if (!was) { x.c.pixels(x.ref, null, buf); return; }
+        const diff = changes(was, buf, M.Pic.NW, M.Pic.NH);
+        if (diff) x.c.pixels(x.ref, [diff.rect], diff.px);
+    }
+
     _tachUniform(x) {
         const w = x.w, rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
         const f = (max) => (isNum(rpm) ? Math.round(Math.min(1, Math.max(0, rpm / max)) * 2000) / 2000 : 0);
@@ -3655,7 +3763,7 @@ class HudApp {
         if (w.type === 'adash') { const Sc = w.scale; return ['u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], f(Sc[2] * 1000)]]; }
         if (w.type === 'gdash' || w.type === 'rdash' || w.type === 'rneedle' || w.type === 'giface' || w.type === 'gineedle') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(T[5] * 1000)]]; }
         if (w.type === 'vdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(VDASH_RPM)]]; }
-        if (w.type === 'ropod') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(8000)]]; }
+        if (w.type === 'ropod' || w.type === 'vitach') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(8000)]]; }
         // Hexa: the last pull's peak and its fade, then the revs
         if (w.type === 'hdash') { const rv = f(w.ang[2] * 1000), pv = this._revPeak(Date.now(), rv, HEXA_PEAK_HOLD); return ['u_rev', [pv[0], pv[1], 0, rv]]; }
         return null;

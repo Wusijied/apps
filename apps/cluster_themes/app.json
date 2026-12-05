@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo and Rosso themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.26",
+  "description": "Redraws the instrument cluster with GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.27",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -38,7 +38,9 @@
     "shift_cue.js",
     "smart_temps.js",
     "hud_holiday.js",
-    "garland.js"
+    "garland.js",
+    "nav.js",
+    "hud_nav.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -106,6 +108,34 @@
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",
       "_optional": "the car switching off: no new layer while it does (cluster-render's switch-off guard)"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_optional": "Viaggio turn directions",
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "conclusiveDart": "rs",
+      "currentLaneGuiding": "rs"
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
+      "_optional": "phone navigation turns",
+      "_instances": "Main_Instance",
+      "_methods": ["queryContent"]
+    },
+    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
+      "_optional": "phone navigation lanes",
+      "_instances": "Main_Instance",
+      "currentLaneGuiding": "rs"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_optional": "whether CarPlay is guiding",
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs"
+    },
+    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
+      "_optional": "whether Android Auto is guiding",
+      "_instances": "AndroidAutoProjectedManagerInst1",
+      "projectedGuidanceActive": "rs"
     }
   },
   "screens": [
@@ -223,6 +253,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -325,6 +359,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -421,6 +459,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -517,6 +559,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -617,6 +663,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -717,6 +767,10 @@
         [
           "rosso",
           "Rosso"
+        ],
+        [
+          "viaggio",
+          "Viaggio"
         ]
       ]
     },
@@ -1666,6 +1720,20 @@
           "Tire pressures"
         ]
       ]
+    },
+    {
+      "key": "viaggioFace",
+      "label": "Tach colour (Viaggio)",
+      "type": "choice",
+      "default": "yellow",
+      "options": [["yellow", "Yellow"], ["white", "White"], ["silver", "Silver"], ["red", "Red"], ["black", "Black"]]
+    },
+    {
+      "key": "navDirections",
+      "label": "Directions (Viaggio)",
+      "type": "choice",
+      "default": "route",
+      "options": [["route", "While a route runs"], ["near", "Near turns"], ["off", "Off"]]
     },
     {
       "key": "rossoBg",

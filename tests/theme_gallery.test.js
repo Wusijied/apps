@@ -65,3 +65,25 @@ page.shownName = () => 'theme2';
 clearTargets();
 page.lookHero(canvas, 520);
 assert.strictEqual(page.lookPage, 0, 'follow the current theme when it changes');
+
+let loopCallback, renders = 0, now = 1000;
+const oldNow = Date.now;
+Date.now = () => now;
+try {
+    const p = Object.create(Page.prototype);
+    p.ctx = { loop(name, fps, fn) { loopCallback = fn; return { kick() {} }; }, settings: { onChange() {} }, onLayout() {} };
+    p.hud = { onStatus() {} };
+    p.render = () => { renders++; return 'drawn'; };
+    p.start();
+    assert.strictEqual(loopCallback(), 'drawn');
+    assert.strictEqual(loopCallback(), null);
+    now += 499;
+    assert.strictEqual(loopCallback(), null);
+    now++;
+    assert.strictEqual(loopCallback(), 'drawn');
+    p.kick();
+    assert.strictEqual(loopCallback(), 'drawn');
+    assert.strictEqual(renders, 4);
+} finally {
+    Date.now = oldNow;
+}

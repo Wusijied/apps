@@ -14,6 +14,7 @@ Besides its own code, the app ships with:
    (shaders.js) are ported from that repository's Redline app (apps/redline), same licence.
    The count-in shift lights (shift_cue.js) and the switch-off guard (vehicle_state.js) are ported from
    the same Redline app, same licence.
+   Navigation direction handling and drawing (nav.js and hud_nav.js) are adapted from the same Redline app.
    Its licence is reproduced at the end of this file.
 
 2. cluster_render_client.js: Mozilla Public License 2.0, Copyright (C) 2026 Robert Nisipeanu.
@@ -59,7 +60,7 @@ Besides its own code, the app ships with:
    under Apache License 2.0 (the complete text is in LICENSE). The jpeg-js package's BSD 3-Clause notice and disclaimer
    are reproduced below.
 
-10. The Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo and Rosso themes
+10. The Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes
     (layouts, previews, shaders, rendering support and glyph atlases) are adapted
     from https://github.com/jsbaughman/apps, whose Cluster Themes code is MIT,
     Copyright (c) 2026 bimmer-lab. The MIT terms are reproduced below.
