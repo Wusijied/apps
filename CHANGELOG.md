@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 6 2026
+
+- **Cluster Themes 0.19.29:** replace Aero's right-side tyre display with a Vector-style music panel showing cover art, title, artist, elapsed and remaining time, or the Vector-style readout fallback when nothing plays.
+
 ## Dec 5 2026
 
 - **Cluster Themes 0.19.28:** remove turn-direction prompts and the turn card from the Viaggio theme.

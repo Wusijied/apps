@@ -81,11 +81,16 @@ assert(/uniform vec2 u_path\[16\]/.test(shaders.mview), 'M view shader path unif
 assert(/uniform vec4 u_arc\[16\]/.test(shaders.mview), 'M view shader should retain the rounded scale arcs');
 assert(/uniform vec4 u_tachA;/.test(shaders.vdash), 'Vector shader should keep its tachometer uniform');
 
-['vector', 'giallo', 'rosso'].forEach((name) => {
+['vector', 'giallo', 'rosso', 'aero'].forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
     const cover = layout.widgets.find((widget) => widget.type === 'mediaart');
     assert(cover && cover.own === true, name + ' should use the shared media-cover layer');
 });
+
+const aero = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'aero.json'), 'utf8'));
+assert(!aero.widgets.some((widget) => /^tp_|^tt_|^tpu_|^tyre_/ .test(widget.id || '')), 'Aero should replace tyre widgets with the music panel');
+assert(aero.widgets.some((widget) => widget.id === 'media_title') && aero.widgets.some((widget) => widget.id === 'media_artist'),
+    'Aero should show the Vector-style music title and artist');
 
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {
