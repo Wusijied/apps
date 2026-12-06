@@ -3980,7 +3980,8 @@ void main() {
 }
 `;
 
-const M3DASH = `// M3 Photo virtual cockpit: twin full dials, a white left face, a red-shift right face and a blue centre console.
+const M3DASH = `// M3 Photo virtual cockpit: 1:1 recreation of the reference M3 cluster (white twin dials, segmented outer rings,
+// amber/red shift sector, centre M3 badge, G-force bar, top-down car with tyre dots, and bottom fuel/oil sub-gauges).
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -3990,13 +3991,15 @@ varying vec2 v_uv;
 uniform vec2 u_size;
 uniform vec4 u_left;
 uniform vec4 u_right;
-uniform vec4 u_center;
 uniform vec4 u_tachA;
 uniform vec2 u_red;
 uniform vec4 u_values;
+uniform vec4 u_tyre;
+uniform vec4 u_g;
 uniform float u_plain;
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float ring(float r, float a, float b) { return cov(a - r) * cov(r - b); }
 float segd(vec2 p, vec2 a, vec2 b) {
     vec2 ba = b - a;
     float h = clamp(dot(p - a, ba) / max(dot(ba, ba), 0.001), 0.0, 1.0);
@@ -4007,97 +4010,184 @@ float rboxd(vec2 p, vec2 c, vec2 h, float r) {
     vec2 q = abs(p - c) - h + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
+float tickd(vec2 d, float a, float ro, float L, float w) {
+    vec2 u = vec2(sin(a), -cos(a));
+    float t = clamp(dot(d, u), ro - L, ro);
+    return cov(length(d - u * t) - w * 0.5);
+}
+
+// BMW M tricolor stripes at bottom-left pos with height h and width w
+vec3 mStripes(vec3 c, vec2 p, vec2 pos, float h, float w) {
+    float y = p.y - pos.y;
+    if (y < 0.0 || y > h) return c;
+    float sx = p.x - pos.x + y * 0.55;
+    float s0 = cov(abs(sx - w * 0.5) - w * 0.42);
+    float s1 = cov(abs(sx - w * 1.55) - w * 0.42);
+    float s2 = cov(abs(sx - w * 2.60) - w * 0.42);
+    c = put(c, vec3(0.28, 0.66, 0.96), s0);
+    c = put(c, vec3(0.10, 0.25, 0.65), s1);
+    c = put(c, vec3(0.88, 0.14, 0.16), s2);
+    return c;
+}
 
 void main() {
     vec2 p = v_uv * u_size;
-    vec3 c;
-    if (u_plain > 0.5) {
-        c = vec3(0.0);
-    } else {
-        float hood = 1.0 - smoothstep(20.0, 720.0, p.y);
-        float gl = exp(-dot((p - vec2(960.0, 300.0)) / vec2(760.0, 390.0),
-                            (p - vec2(960.0, 300.0)) / vec2(760.0, 390.0)));
-        c = mix(vec3(0.018, 0.024, 0.038), vec3(0.040, 0.082, 0.125), gl);
-        c = mix(c, vec3(0.014, 0.018, 0.028), hood * 0.18);
-    }
+    vec3 c = u_plain > 0.5 ? vec3(0.0) : vec3(0.008, 0.010, 0.014);
 
     vec2 L = u_left.xy, R = u_right.xy;
     float lr = u_left.z, rr = u_right.z;
+    float aStart = 226.0, aSweep = 268.0;
 
-    // deep outer ring, bright bezel and white dial face
-    c = put(c, vec3(0.018, 0.020, 0.028), cov(length(p - L) - lr));
-    c = put(c, vec3(0.94, 0.95, 0.96), cov(abs(length(p - L) - lr) - 2.0));
-    c = put(c, vec3(0.93, 0.94, 0.95), cov(length(p - L) - (lr - 9.0)));
-    c = put(c, vec3(0.018, 0.020, 0.028), cov(length(p - L) - (lr - 18.0)));
-    c = put(c, vec3(0.018, 0.020, 0.028), cov(length(p - R) - rr));
-    c = put(c, vec3(0.94, 0.95, 0.96), cov(abs(length(p - R) - rr) - 2.0));
-    c = put(c, vec3(0.93, 0.94, 0.95), cov(length(p - R) - (rr - 9.0)));
-    c = put(c, vec3(0.018, 0.020, 0.028), cov(length(p - R) - (rr - 18.0)));
-
-    // left dial face: photo-like white upper face with cool-grey lower band
-    float ld = length(p - L);
-    c = put(c, vec3(0.96, 0.965, 0.97), cov(ld - (lr - 19.0)));
-    c = put(c, vec3(0.76, 0.78, 0.81), cov(abs(p.y - (L.y + lr * 0.47)) - 1.0) * step(L.y + lr * 0.40, p.y));
-    c = put(c, vec3(0.92, 0.93, 0.94), cov(ld - (lr - 29.0)));
-
-    // right dial face
-    float rd = length(p - R);
-    c = put(c, vec3(0.96, 0.965, 0.97), cov(rd - (rr - 19.0)));
-    c = put(c, vec3(0.82, 0.83, 0.86), cov(abs(p.y - (R.y + rr * 0.47)) - 1.0) * step(R.y + rr * 0.40, p.y));
-    c = put(c, vec3(0.92, 0.93, 0.94), cov(rd - (rr - 29.0)));
-
-    // curved major/minor tick marks on both dials
-    for (int i = 0; i < 40; i++) {
-        float q = float(i) / 40.0;
-        float ang = radians(40.0 + q * 280.0);
-        vec2 dir = vec2(sin(ang), -cos(ang));
-        float len = mod(float(i), 5.0) < 0.5 ? 18.0 : 9.0;
-        vec3 tick = vec3(0.075, 0.085, 0.105);
-        c = put(c, tick, cov(abs(segd(p, L + dir * (lr - 29.0), L + dir * (lr - 29.0 - len))) - 1.35));
-        c = put(c, tick, cov(abs(segd(p, R + dir * (rr - 29.0), R + dir * (rr - 29.0 - len))) - 1.35));
+    // --- LEFT DIAL: SPEEDOMETER ---
+    vec2 dL = p - L;
+    float ld = length(dL);
+    float lAng = mod(degrees(atan(dL.x, -dL.y)) - aStart + 720.0, 360.0);
+    float lInArc = step(lAng, aSweep + 1.0);
+    if (ld > lr - 22.0 && ld < lr + 2.0 && lInArc > 0.5) {
+        c = put(c, vec3(0.94, 0.95, 0.97), ring(ld, lr - 2.2, lr));
+        c = put(c, vec3(0.94, 0.95, 0.97), ring(ld, lr - 19.5, lr - 17.3));
+        float segStep = aSweep / 26.0;
+        float segIdx = floor(lAng / segStep + 0.5);
+        float segA = radians(aStart + segIdx * segStep);
+        c = put(c, vec3(0.94, 0.95, 0.97), tickd(dL, segA, lr - 2.0, 16.0, 2.2));
     }
-
-    // red/orange shift zone sweeping from the lower-right edge to the bottom
-    for (int i = 0; i < 16; i++) {
-        float q = 0.72 + float(i) / 16.0 * 0.28;
-        float ang = radians(40.0 + q * 280.0);
-        vec2 dir = vec2(sin(ang), -cos(ang));
-        vec3 zone = i < 10 ? vec3(1.0, 0.50, 0.10) : vec3(0.96, 0.12, 0.10);
-        c = put(c, zone, cov(abs(segd(p, R + dir * (rr - 38.0), R + dir * (rr - 19.0))) - 2.8));
+    if (ld < lr - 27.0 && p.y < L.y + 186.0) {
+        float radT = clamp((ld - 44.0) / max(lr - 71.0, 1.0), 0.0, 1.0);
+        vec3 face = mix(vec3(0.76, 0.78, 0.81), vec3(0.96, 0.97, 0.98), pow(radT, 0.65));
+        c = put(c, face, cov(ld - (lr - 27.0)));
+        c = put(c, vec3(0.55, 0.58, 0.62), ring(ld, 158.0, 159.2) * lInArc * 0.75);
+        for (int i = 0; i <= 26; i++) {
+            float q = float(i) / 26.0;
+            float a = radians(aStart + q * aSweep);
+            float maj = mod(float(i), 2.0) < 0.5 ? 1.0 : 0.0;
+            c = put(c, vec3(0.08, 0.09, 0.11), tickd(dL, a, lr - 28.0, mix(8.0, 15.0, maj), mix(1.4, 2.4, maj)));
+        }
+        for (int i = 0; i <= 16; i++) {
+            float q = float(i) / 16.0 * 0.85;
+            float a = radians(aStart + q * aSweep);
+            c = put(c, vec3(0.28, 0.30, 0.34), tickd(dL, a, 158.0, 6.0, 1.2));
+        }
     }
-
-    // left needle, right tach needle
-    float sang = radians(130.0 + u_values.x * 280.0);
+    float sang = radians(aStart + u_values.x * aSweep);
     vec2 sdir = vec2(sin(sang), -cos(sang));
-    c = put(c, vec3(0.82, 0.10, 0.12), cov(abs(segd(p, L + sdir * 12.0, L + sdir * (lr - 38.0))) - 2.2));
-    float rang = radians(130.0 + u_tachA.w * 280.0);
+    float sNed = segd(dL, sdir * 42.0, sdir * (lr - 36.0));
+    c = put(c, vec3(0.18, 0.03, 0.04), cov(sNed - 3.6));
+    c = put(c, vec3(0.90, 0.12, 0.14), cov(sNed - 2.2));
+    c = put(c, vec3(0.02, 0.02, 0.03), cov(ld - 44.0));
+    c = put(c, vec3(0.25, 0.27, 0.30), ring(ld, 43.0, 44.5));
+
+    // left bottom range bar & fuel arc
+    float rbar = rboxd(p, vec2(L.x, L.y + 196.0), vec2(170.0, 12.0), 4.0);
+    c = put(c, vec3(0.08, 0.24, 0.44), cov(rbar) * 0.85);
+    c = put(c, vec3(0.25, 0.55, 0.85), cov(abs(rbar) - 0.8) * 0.7);
+    c = mStripes(c, p, vec2(L.x - 38.0, L.y + 216.0), 22.0, 8.5);
+    vec2 fC = vec2(L.x, L.y + 125.0);
+    float fR = 136.0;
+    for (int i = 0; i <= 8; i++) {
+        float fa = radians(142.0 + float(i) / 8.0 * 76.0);
+        c = put(c, i == 0 ? vec3(0.92, 0.22, 0.16) : vec3(0.88, 0.90, 0.94), tickd(p - fC, fa, fR, mod(float(i), 2.0) < 0.5 ? 10.0 : 6.0, 1.5));
+    }
+    float fAng = radians(142.0 + (1.0 - clamp(u_values.y, 0.0, 1.0)) * 76.0);
+    vec2 fDir = vec2(sin(fAng), -cos(fAng));
+    c = put(c, vec3(0.92, 0.35, 0.12), cov(segd(p - fC, fDir * (fR - 22.0), fDir * (fR + 2.0)) - 1.8));
+
+    // --- RIGHT DIAL: TACHOMETER ---
+    vec2 dR = p - R;
+    float rd = length(dR);
+    float rAng = mod(degrees(atan(dR.x, -dR.y)) - aStart + 720.0, 360.0);
+    float rInArc = step(rAng, aSweep + 1.0);
+    float rFrac = rAng / aSweep;
+    if (rd > rr - 22.0 && rd < rr + 2.0 && rInArc > 0.5) {
+        vec3 segCol = rFrac > 0.875 ? vec3(0.94, 0.16, 0.12) : rFrac > 0.75 ? vec3(0.96, 0.68, 0.16) : vec3(0.94, 0.95, 0.97);
+        if (rFrac > 0.75) {
+            c = put(c, segCol * 0.75, ring(rd, rr - 17.3, rr - 2.2));
+        }
+        c = put(c, vec3(0.94, 0.95, 0.97), ring(rd, rr - 2.2, rr));
+        c = put(c, vec3(0.94, 0.95, 0.97), ring(rd, rr - 19.5, rr - 17.3));
+        float segStep = aSweep / 24.0;
+        float segIdx = floor(rAng / segStep + 0.5);
+        float segA = radians(aStart + segIdx * segStep);
+        c = put(c, vec3(0.94, 0.95, 0.97), tickd(dR, segA, rr - 2.0, 16.0, 2.2));
+    }
+    if (rd < rr - 27.0 && p.y < R.y + 186.0) {
+        float radT = clamp((rd - 44.0) / max(rr - 71.0, 1.0), 0.0, 1.0);
+        vec3 face = mix(vec3(0.76, 0.78, 0.81), vec3(0.96, 0.97, 0.98), pow(radT, 0.65));
+        if (rInArc > 0.5 && rFrac > 0.74 && rd > rr - 88.0) {
+            float bandT = smoothstep(rr - 88.0, rr - 28.0, rd);
+            vec3 shiftCol = rFrac > 0.875 ? vec3(0.92, 0.16, 0.12) : mix(vec3(0.96, 0.72, 0.22), vec3(0.94, 0.42, 0.14), (rFrac - 0.75) / 0.125);
+            face = mix(face, shiftCol, bandT * 0.85);
+        }
+        c = put(c, face, cov(rd - (rr - 27.0)));
+        for (int i = 0; i <= 32; i++) {
+            float q = float(i) / 32.0;
+            float a = radians(aStart + q * aSweep);
+            float maj = mod(float(i), 4.0) < 0.5 ? 1.0 : 0.0;
+            c = put(c, vec3(0.08, 0.09, 0.11), tickd(dR, a, rr - 28.0, mix(8.0, 16.0, maj), mix(1.4, 2.6, maj)));
+        }
+    }
+    c = mStripes(c, p, vec2(R.x - 42.0, R.y - 82.0), 24.0, 10.0);
+    vec2 gPos = vec2(R.x + 86.0, R.y + 132.0);
+    vec2 gp = p - gPos;
+    gp.x += gp.y * 0.25;
+    float gBox = rboxd(gp, vec2(0.0), vec2(44.0, 17.0), 4.0);
+    c = put(c, vec3(0.84, 0.86, 0.89), cov(gBox));
+    c = put(c, vec3(0.52, 0.55, 0.60), cov(abs(gBox) - 1.0));
+    float rang = radians(aStart + clamp(u_tachA.w, 0.0, 1.0) * aSweep);
     vec2 rdir = vec2(sin(rang), -cos(rang));
-    vec3 needle = u_tachA.w > u_red.x ? vec3(0.96, 0.10, 0.08) : vec3(0.82, 0.11, 0.12);
-    c = put(c, needle, cov(abs(segd(p, R + rdir * 12.0, R + rdir * (rr - 38.0))) - 2.2));
+    float rNed = segd(dR, rdir * 42.0, rdir * (rr - 36.0));
+    c = put(c, vec3(0.18, 0.03, 0.04), cov(rNed - 3.6));
+    c = put(c, u_tachA.w > u_red.x ? vec3(0.98, 0.12, 0.10) : vec3(0.90, 0.12, 0.14), cov(rNed - 2.2));
+    c = put(c, vec3(0.02, 0.02, 0.03), cov(rd - 44.0));
+    c = put(c, vec3(0.25, 0.27, 0.30), ring(rd, 43.0, 44.5));
 
-    // central dark-blue glass console
-    vec2 C = u_center.xy;
-    float cd = rboxd(p, C + vec2(0.0, 26.0), vec2(u_center.z * 0.50, u_center.w * 0.43), 18.0);
-    c = put(c, vec3(0.018, 0.035, 0.058), cov(cd));
-    c = put(c, vec3(0.055, 0.145, 0.205), cov(abs(cd) - 1.0));
+    // right bottom oil temp arc & ///M logo
+    vec2 oC = vec2(R.x, R.y + 125.0);
+    float oR = 136.0;
+    for (int i = 0; i <= 8; i++) {
+        float oa = radians(142.0 + float(i) / 8.0 * 76.0);
+        c = put(c, vec3(0.88, 0.90, 0.94), tickd(p - oC, oa, oR, mod(float(i), 2.0) < 0.5 ? 10.0 : 6.0, 1.5));
+    }
+    float oAng = radians(142.0 + (1.0 - clamp(u_values.z, 0.0, 1.0)) * 76.0);
+    vec2 oDir = vec2(sin(oAng), -cos(oAng));
+    c = put(c, vec3(0.92, 0.35, 0.12), cov(segd(p - oC, oDir * (oR - 22.0), oDir * (oR + 2.0)) - 1.8));
+    c = mStripes(c, p, vec2(R.x + 170.0, R.y + 240.0), 16.0, 6.5);
 
-    // top-down white M3 silhouette
-    vec2 car = C + vec2(0.0, 70.0);
-    float body = rboxd(p, car, vec2(34.0, 72.0), 24.0);
-    c = put(c, vec3(0.94, 0.95, 0.96), cov(body));
-    c = put(c, vec3(0.12, 0.15, 0.18), cov(abs(rboxd(p, car + vec2(0.0, 12.0), vec2(29.0, 39.0), 16.0)) - 1.0));
-    c = put(c, vec3(0.055, 0.075, 0.095), cov(rboxd(p, car + vec2(0.0, 24.0), vec2(22.0, 25.0), 10.0)));
-    c = put(c, vec3(0.18, 0.22, 0.25), cov(rboxd(p, car + vec2(0.0, -32.0), vec2(24.0, 10.0), 5.0)));
-    for (int k = 0; k < 4; k++) {
-        float sx = k < 2 ? -1.0 : 1.0;
-        float sy = mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0;
-        c = put(c, vec3(0.025, 0.030, 0.038), cov(rboxd(p, car + vec2(sx * 35.0, sy * 48.0), vec2(6.0, 18.0), 4.0)));
+    // --- CENTRE CONSOLE (ON PURE BLACK) ---
+    c = mStripes(c, p, vec2(842.0, 178.0), 26.0, 11.0);
+
+    float litSegs = clamp(u_g.z, 0.0, 1.0) * 14.0;
+    for (int i = 0; i < 14; i++) {
+        float sy = 492.0 - float(i) * 19.0;
+        float bd = rboxd(p, vec2(742.0, sy), vec2(22.0, 6.5), 1.5);
+        bool on = float(i) < litSegs;
+        vec3 scol = on ? (i > 10 ? vec3(0.92, 0.18, 0.16) : vec3(0.26, 0.64, 0.96)) : vec3(0.11, 0.12, 0.15);
+        c = put(c, scol, cov(bd));
     }
 
-    // central divider rules and bottom instrument rail
-    c = put(c, vec3(0.12, 0.16, 0.20), cov(abs(p.y - 518.0) - 1.0) * step(460.0, p.x) * step(p.x, 1460.0));
-    c = put(c, vec3(0.14, 0.18, 0.22), cov(abs(p.x - 575.0) - 1.0) * step(170.0, p.y) * step(p.y, 520.0));
-    c = put(c, vec3(0.14, 0.18, 0.22), cov(abs(p.x - 1345.0) - 1.0) * step(170.0, p.y) * step(p.y, 520.0));
+    vec2 car = vec2(960.0, 386.0);
+    float body = rboxd(p, car, vec2(36.0, 82.0), 24.0);
+    c = put(c, vec3(0.95, 0.96, 0.97), cov(body));
+    c = put(c, vec3(0.18, 0.20, 0.24), cov(abs(rboxd(p, car + vec2(0.0, 14.0), vec2(28.0, 44.0), 14.0)) - 1.0));
+    c = put(c, vec3(0.08, 0.10, 0.13), cov(rboxd(p, car + vec2(0.0, 20.0), vec2(21.0, 26.0), 8.0)));
+    c = put(c, vec3(0.16, 0.18, 0.22), cov(rboxd(p, car + vec2(0.0, -34.0), vec2(24.0, 12.0), 5.0)));
+    for (int k = 0; k < 4; k++) {
+        float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
+        float sy = k < 2 ? -1.0 : 1.0;
+        float st = k == 0 ? u_tyre.x : k == 1 ? u_tyre.y : k == 2 ? u_tyre.z : u_tyre.w;
+        vec3 wc = st > 1.5 ? vec3(0.95, 0.18, 0.14) : st > 0.5 ? vec3(0.24, 0.88, 0.34) : vec3(0.32, 0.82, 0.38);
+        c = put(c, wc, cov(length(p - (car + vec2(sx * 48.0, sy * 48.0))) - 6.5));
+    }
+
+    for (int i = 0; i < 3; i++) {
+        float ry = 312.0 + float(i) * 84.0;
+        c = put(c, vec3(0.35, 0.38, 0.42), cov(abs(p.y - ry) - 0.8) * step(1045.0, p.x) * step(p.x, 1235.0));
+    }
+
+    float pill = rboxd(p, vec2(960.0, 536.0), vec2(58.0, 12.0), 4.0);
+    c = put(c, vec3(0.65, 0.68, 0.72), cov(abs(pill) - 1.0));
+    c = put(c, vec3(0.28, 0.30, 0.34), cov(segd(p, vec2(848.0, 558.0), vec2(800.0, 610.0)) - 1.2));
+    c = put(c, vec3(0.28, 0.30, 0.34), cov(segd(p, vec2(1072.0, 558.0), vec2(1120.0, 610.0)) - 1.2));
+    c = put(c, vec3(0.55, 0.58, 0.62), cov(rboxd(p, vec2(960.0, 600.0), vec2(110.0, 3.0), 1.5)));
 
     gl_FragColor = vec4(c, 1.0);
 }
