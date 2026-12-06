@@ -248,8 +248,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const zlib = require('zlib');
-const hudData = require('./hud_data');
 const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
 const Layouts = require('./layouts');
@@ -2334,7 +2332,6 @@ class HudApp {
         else if (w.type === 'icon' && w.icon === 'carTop') this._blit(x, null, paintCarTop(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'hexaPanel') this._blit(x, null, paintHexaPanel(w.w, w.h, w.pts.map((p) => [p[0] - w.x, p[1] - w.y])));
-        else if (w.type === 'icon' && w.icon && w.icon.indexOf('m3_') === 0) this._blit(x, null, this._m3Sprite(w.icon, w.w, w.h));
         else if (w.type === 'icon') this._blit(x, null, paintIcon(w.icon, w.w, w.h, color(t, w.color || 'fg')));
         else if (w.type === 'sdash') {
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -2600,16 +2597,6 @@ class HudApp {
             c.uniform(ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2], 0]);
             c.uniform(ref, 'u_hv', this._hvAt(w) ? this._hvAt(w).concat([0]) : [-1, 0, 1, 0]);
             c.uniform(ref, 'u_hvLie', [w.mapHv && this.setting('mapHere') ? 1 : 0]);
-        } else if (w.type === 'm3dash') {
-            const L = w.left || [310, 372, 276], R = w.right || [1610, 372, 276];
-            c.uniform(ref, 'u_size', [w.w, w.h]);
-            c.uniform(ref, 'u_left', [L[0] - w.x, L[1] - w.y, L[2], 0]);
-            c.uniform(ref, 'u_right', [R[0] - w.x, R[1] - w.y, R[2], 0]);
-            c.uniform(ref, 'u_tachA', [R[0] - w.x, R[1] - w.y, R[2], 0]);
-            c.uniform(ref, 'u_red', [(w.zones ? w.zones[1] : 7000) / (w.tach ? w.tach[3] * 1000 : 8000), 0]);
-            c.uniform(ref, 'u_values', [0, 0.5, 0.5, 0.5]);
-            c.uniform(ref, 'u_tyre', [0, 0, 0, 0]);
-            c.uniform(ref, 'u_g', [0, 0, 0, 0]);
         } else if (w.type === 'gdash') {
             // Circuit (tools/gen_circuit.py): "tach" [cx, cy, r, start deg, sweep deg, thousands], "zones" [amber, red] rpm,
             // "left" / "right" [cx, cy, r] (the side dials), "gbox" [cx, cy, half w, half h] (the gear's box), "car"
@@ -3467,36 +3454,6 @@ class HudApp {
             x.c.uniform(x.ref, 'u_peak', [pkF]);
             if (this._tuneOn(w)) x.c.uniform(x.ref, 'u_tuneV', this._tuneVals());
             if (this._hvAt(w)) x.c.uniform(x.ref, 'u_hv', this._hvAt(w).concat([hvF]));
-        } else if (w.type === 'm3dash') {
-            const us = this.setting('units') === 'us';
-            const sp = this._raw('speed');
-            const fuel = this._raw('fuel'), oil = this._raw('oil'), coolant = this._raw('coolant');
-            const spVal = isNum(sp) ? Math.max(0, us ? sp * 0.621371 : sp) : 0;
-            // 0..120 (first 6 major intervals = 0.5 of sweep), 120..300 (remaining 6 major intervals = 0.5 of sweep)
-            const spFrac = spVal <= 120 ? (spVal / 120) * 0.5 : 0.5 + ((spVal - 120) / 180) * 0.5;
-            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const low = isNum(w.tyreLow) ? w.tyreLow : 33;
-            const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < low ? 2 : 1) : 0; });
-            const pwr = this._raw('powerPct');
-            const gLat = this._raw('gLat'), gLong = this._raw('gLong');
-            const tu = this._tachUniform(x);
-            const vals = [
-                q(spFrac),
-                tu[1][3],
-                q(isNum(fuel) ? fuel : 0.65),
-                q(isNum(oil) ? (oil - 70) / 100 : 0.5),
-                q(isNum(coolant) ? (coolant - 50) / 80 : 0.5),
-                ts.join(','),
-                q(isNum(pwr) ? pwr / 100 : 0),
-            ];
-            const key = vals.join('|');
-            if (!force && key === x.last) return;
-            x.last = key;
-            x.lastTach = tu[1][3];
-            x.c.uniform(x.ref, tu[0], tu[1]);
-            x.c.uniform(x.ref, 'u_values', [vals[0], vals[2], vals[3], vals[4]]);
-            x.c.uniform(x.ref, 'u_tyre', ts);
-            x.c.uniform(x.ref, 'u_g', [isNum(gLat) ? gLat : 0, isNum(gLong) ? gLong : 0, vals[6], 0]);
         } else if (w.type === 'gdash') {
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const tu = this._tachUniform(x);
@@ -3744,24 +3701,6 @@ class HudApp {
     /** The shift lights count in (setting "shiftCue" on "countin", the default), else the fixed rpm band. */
 
 
-    _m3Sprite(name, w, h) {
-        if (!this.m3Sprites) this.m3Sprites = hudData.json('assets/m3_sprites.json') || {};
-        const s = this.m3Sprites[name];
-        if (!s || !s.z) return Buffer.alloc(w * h * 4, 0);
-        const raw = zlib.inflateSync(Buffer.from(s.z, 'base64'));
-        if (s.w === w && s.h === h) return raw;
-        const out = Buffer.alloc(w * h * 4, 0);
-        for (let y = 0; y < h; y++) {
-            const sy = Math.min(s.h - 1, Math.floor(y * s.h / h));
-            for (let x = 0; x < w; x++) {
-                const sx = Math.min(s.w - 1, Math.floor(x * s.w / w));
-                const si = (sy * s.w + sx) * 4, di = (y * w + x) * 4;
-                out[di] = raw[si]; out[di + 1] = raw[si + 1]; out[di + 2] = raw[si + 2]; out[di + 3] = raw[si + 3];
-            }
-        }
-        return out;
-    }
-
     _navMods() {
         if (!this.navMods) this.navMods = { Nav: require('./nav'), Pic: require('./hud_nav'), Canvas: require('./kit/canvas').Canvas };
         return this.navMods;
@@ -3812,7 +3751,6 @@ class HudApp {
         if (w.type === 'cdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(T[6] * 1000)]]; }
         if (w.type === 'ldash') { const A = w.arc; return ['u_arcA', [A[4], A[5], A[6], f(A[7] * 1000)]]; }
         if (w.type === 'adash') { const Sc = w.scale; return ['u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], f(Sc[2] * 1000)]]; }
-        if (w.type === 'm3dash') { const T = w.tach; return ['u_tachA', [T[0] - w.x, T[1] - w.y, T[2], f(T[3] * 1000)]]; }
         if (w.type === 'gdash' || w.type === 'rdash' || w.type === 'rneedle' || w.type === 'giface' || w.type === 'gineedle') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(T[5] * 1000)]]; }
         if (w.type === 'vdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(VDASH_RPM)]]; }
         if (w.type === 'ropod' || w.type === 'vitach') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(8000)]]; }

@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with GT3, M-style, M3 Photo, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.34",
+  "description": "Redraws the instrument cluster with GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.35",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -149,10 +149,6 @@
           "Vector"
         ],
         [
-          "m3",
-          "M3 Photo"
-        ],
-        [
           "sport",
           "Sport"
         ],
@@ -267,10 +263,6 @@
           "Vector"
         ],
         [
-          "m3",
-          "M3 Photo"
-        ],
-        [
           "sport",
           "Sport"
         ],
@@ -371,10 +363,6 @@
           "Vector"
         ],
         [
-          "m3",
-          "M3 Photo"
-        ],
-        [
           "sport",
           "Sport"
         ],
@@ -473,10 +461,6 @@
         [
           "vector",
           "Vector"
-        ],
-        [
-          "m3",
-          "M3 Photo"
         ],
         [
           "sport",
@@ -583,10 +567,6 @@
           "Vector"
         ],
         [
-          "m3",
-          "M3 Photo"
-        ],
-        [
           "sport",
           "Sport"
         ],
@@ -691,10 +671,6 @@
           "Vector"
         ],
         [
-          "m3",
-          "M3 Photo"
-        ],
-        [
           "sport",
           "Sport"
         ],
@@ -794,11 +770,11 @@
       "options": [
         [
           "us",
-          "mph, °F, psi"
+          "mph, \u00b0F, psi"
         ],
         [
           "metric",
-          "km/h, °C, bar"
+          "km/h, \u00b0C, bar"
         ]
       ]
     },
@@ -814,11 +790,11 @@
         ],
         [
           "c",
-          "°C"
+          "\u00b0C"
         ],
         [
           "f",
-          "°F"
+          "\u00b0F"
         ]
       ]
     },
@@ -1216,7 +1192,7 @@
       "key": "warnOil",
       "label": "Oil temperature warning",
       "type": "number",
-      "unit": "°C",
+      "unit": "\u00b0C",
       "default": 130,
       "steps": [
         0,
@@ -1235,7 +1211,7 @@
       "key": "warnCoolant",
       "label": "Coolant temperature warning",
       "type": "number",
-      "unit": "°C",
+      "unit": "\u00b0C",
       "default": 115,
       "steps": [
         0,
@@ -1644,7 +1620,7 @@
       "key": "warnIntake",
       "label": "Intake temperature warning",
       "type": "number",
-      "unit": "°C",
+      "unit": "\u00b0C",
       "default": 0,
       "steps": [
         0,
@@ -1720,7 +1696,28 @@
       "label": "Tach colour (Viaggio)",
       "type": "choice",
       "default": "yellow",
-      "options": [["yellow", "Yellow"], ["white", "White"], ["silver", "Silver"], ["red", "Red"], ["black", "Black"]]
+      "options": [
+        [
+          "yellow",
+          "Yellow"
+        ],
+        [
+          "white",
+          "White"
+        ],
+        [
+          "silver",
+          "Silver"
+        ],
+        [
+          "red",
+          "Red"
+        ],
+        [
+          "black",
+          "Black"
+        ]
+      ]
     },
     {
       "key": "rossoBg",

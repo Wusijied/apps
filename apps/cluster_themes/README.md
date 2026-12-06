@@ -12,10 +12,6 @@ Redraws the whole instrument cluster in a theme of your choice. Open **Cluster T
 
 Every theme fills the cluster and shows its own clock, range and outside temperature along the bottom, in the theme's style. Only BMW's gear letter at the bottom right stays uncovered: when a theme covers it, BMW draws a black box over the theme (issue #5). Every theme shows the drive mode (Comfort, Sport and so on) next to the gear. On M cars and some others, like the G22 4 Series, BMW still draws two boxes; turn on Leave BMW's bottom strip clear and the theme ends just above BMW's strip, which then shows BMW's own clock, range and outside temperature.
 
-### M3 Photo
-
-A BMW M3-style virtual cockpit recreated from the reference photo: a white speed dial on the left, a segmented tachometer with a red shift zone on the right, a blue centre console with the car and vehicle information, and a live bottom status strip.
-
 ### Viaggio
 
 A map-focused theme with a glass tachometer and configurable face colour, without turn-direction prompts.

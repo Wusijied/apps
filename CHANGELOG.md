@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 6 2026
 
+- **Cluster Themes 0.19.35:** move Aero's music title, artist and time below the cover art, and remove the M3 Photo theme.
 - **Cluster Themes 0.19.34:** refine M3 Photo with a 0–300 speedometer (no inner mph labels), refined fuel and oil-temp arc gauges, live needle updates in the render loop, verified glyph fonts, and cropped reference photo sprites for the M3 badge, car, M logos, icons and rails.
 - **Cluster Themes 0.19.33:** rewrite the M3 Photo speedometer, tachometer and centre console layout to match the reference cluster 1:1.
 - **Cluster Themes 0.19.32:** redraw the M3 Photo cockpit more closely to the reference: larger twin dials, exact white faces, red/orange shift sector, blue centre console and top-down car shape.

@@ -76,16 +76,6 @@ const THEMES = {
         ink: [12, 12, 14, 255], accent: [226, 36, 44, 255], well: [0, 0, 0, 255], redTrack: [90, 16, 20, 255],
         chrome: [182, 188, 198, 255], grey: [160, 166, 176, 255], grey2: [104, 110, 122, 255], faint: [96, 104, 118, 255],
     },
-    // M3 Photo (layout m3.json): a BMW M3-style virtual cockpit with white left dial and red-shift right dial.
-    m3: {
-        name: 'M3 Photo',
-        fg: [238, 241, 246, 255], dim: [150, 158, 172, 255], track: [44, 48, 56, 255], arc: [238, 241, 246, 255],
-        glow: 0, stripe: true,
-        bar: { low: [238, 241, 246], mid: [238, 241, 246], high: [242, 31, 36], midAt: 'shift' },
-        rev: { from: [242, 31, 36], to: [242, 31, 36] },
-        bg: [4, 8, 16, 255], panel: [8, 18, 30, 255], line: [210, 214, 220, 255], head: [226, 228, 232, 255],
-        ink: [16, 18, 24, 255], accent: [70, 150, 255, 255], well: [2, 6, 14, 255], faint: [96, 104, 118, 255],
-    },
     // Vector (layout vector.json, design/gen_vector.py): black with grey bracket lines, white numbers, coloured rings.
     vector: {
         name: 'Vector',
