@@ -4038,7 +4038,7 @@ void main() {
     float lr = u_left.z, rr = u_right.z;
     float aStart = 226.0, aSweep = 268.0;
 
-    // --- LEFT DIAL: SPEEDOMETER ---
+    // --- LEFT DIAL: SPEEDOMETER (0..300) ---
     vec2 dL = p - L;
     float ld = length(dL);
     float lAng = mod(degrees(atan(dL.x, -dL.y)) - aStart + 720.0, 360.0);
@@ -4046,7 +4046,7 @@ void main() {
     if (ld > lr - 22.0 && ld < lr + 2.0 && lInArc > 0.5) {
         c = put(c, vec3(0.94, 0.95, 0.97), ring(ld, lr - 2.2, lr));
         c = put(c, vec3(0.94, 0.95, 0.97), ring(ld, lr - 19.5, lr - 17.3));
-        float segStep = aSweep / 26.0;
+        float segStep = aSweep / 24.0;
         float segIdx = floor(lAng / segStep + 0.5);
         float segA = radians(aStart + segIdx * segStep);
         c = put(c, vec3(0.94, 0.95, 0.97), tickd(dL, segA, lr - 2.0, 16.0, 2.2));
@@ -4055,20 +4055,14 @@ void main() {
         float radT = clamp((ld - 44.0) / max(lr - 71.0, 1.0), 0.0, 1.0);
         vec3 face = mix(vec3(0.76, 0.78, 0.81), vec3(0.96, 0.97, 0.98), pow(radT, 0.65));
         c = put(c, face, cov(ld - (lr - 27.0)));
-        c = put(c, vec3(0.55, 0.58, 0.62), ring(ld, 158.0, 159.2) * lInArc * 0.75);
-        for (int i = 0; i <= 26; i++) {
-            float q = float(i) / 26.0;
+        for (int i = 0; i <= 24; i++) {
+            float q = float(i) / 24.0;
             float a = radians(aStart + q * aSweep);
             float maj = mod(float(i), 2.0) < 0.5 ? 1.0 : 0.0;
             c = put(c, vec3(0.08, 0.09, 0.11), tickd(dL, a, lr - 28.0, mix(8.0, 15.0, maj), mix(1.4, 2.4, maj)));
         }
-        for (int i = 0; i <= 16; i++) {
-            float q = float(i) / 16.0 * 0.85;
-            float a = radians(aStart + q * aSweep);
-            c = put(c, vec3(0.28, 0.30, 0.34), tickd(dL, a, 158.0, 6.0, 1.2));
-        }
     }
-    float sang = radians(aStart + u_values.x * aSweep);
+    float sang = radians(aStart + clamp(u_values.x, 0.0, 1.0) * aSweep);
     vec2 sdir = vec2(sin(sang), -cos(sang));
     float sNed = segd(dL, sdir * 42.0, sdir * (lr - 36.0));
     c = put(c, vec3(0.18, 0.03, 0.04), cov(sNed - 3.6));
@@ -4076,20 +4070,35 @@ void main() {
     c = put(c, vec3(0.02, 0.02, 0.03), cov(ld - 44.0));
     c = put(c, vec3(0.25, 0.27, 0.30), ring(ld, 43.0, 44.5));
 
-    // left bottom range bar & fuel arc
+    // left bottom range bar & refined fuel arc (E at 216 deg -> 1/2 at 180 deg -> F at 144 deg)
     float rbar = rboxd(p, vec2(L.x, L.y + 196.0), vec2(170.0, 12.0), 4.0);
     c = put(c, vec3(0.08, 0.24, 0.44), cov(rbar) * 0.85);
     c = put(c, vec3(0.25, 0.55, 0.85), cov(abs(rbar) - 0.8) * 0.7);
-    c = mStripes(c, p, vec2(L.x - 38.0, L.y + 216.0), 22.0, 8.5);
-    vec2 fC = vec2(L.x, L.y + 125.0);
-    float fR = 136.0;
-    for (int i = 0; i <= 8; i++) {
-        float fa = radians(142.0 + float(i) / 8.0 * 76.0);
-        c = put(c, i == 0 ? vec3(0.92, 0.22, 0.16) : vec3(0.88, 0.90, 0.94), tickd(p - fC, fa, fR, mod(float(i), 2.0) < 0.5 ? 10.0 : 6.0, 1.5));
+    vec2 fC = vec2(L.x, L.y + 126.0);
+    vec2 df = p - fC;
+    float fr = length(df);
+    float fDeg = degrees(atan(df.x, -df.y));
+    if (fDeg < 0.0) fDeg += 360.0;
+    float fSpan = step(143.0, fDeg) * step(fDeg, 217.0);
+    float fR = 138.0;
+    if (fSpan > 0.5) {
+        c = put(c, vec3(0.06, 0.08, 0.12), ring(fr, fR - 14.0, fR + 1.0));
+        c = put(c, vec3(0.68, 0.72, 0.78), ring(fr, fR - 1.2, fR + 0.4));
+        if (fDeg > 205.0) c = put(c, vec3(0.88, 0.18, 0.14), ring(fr, fR - 4.0, fR - 0.5));
+        float fFill = 216.0 - clamp(u_values.y, 0.0, 1.0) * 72.0;
+        if (fDeg >= fFill) c = put(c, vec3(0.88, 0.46, 0.14), ring(fr, fR - 4.5, fR - 1.5) * 0.85);
     }
-    float fAng = radians(142.0 + (1.0 - clamp(u_values.y, 0.0, 1.0)) * 76.0);
+    for (int i = 0; i <= 8; i++) {
+        float fa = radians(216.0 - float(i) / 8.0 * 72.0);
+        float maj = mod(float(i), 2.0) < 0.5 ? 1.0 : 0.0;
+        vec3 tc = i <= 1 ? vec3(0.94, 0.22, 0.16) : vec3(0.90, 0.92, 0.95);
+        c = put(c, tc, tickd(df, fa, fR - 1.0, mix(5.5, 11.0, maj), mix(1.2, 2.0, maj)));
+    }
+    float fAng = radians(216.0 - clamp(u_values.y, 0.0, 1.0) * 72.0);
     vec2 fDir = vec2(sin(fAng), -cos(fAng));
-    c = put(c, vec3(0.92, 0.35, 0.12), cov(segd(p - fC, fDir * (fR - 22.0), fDir * (fR + 2.0)) - 1.8));
+    float fNed = segd(df, fDir * (fR - 25.0), fDir * (fR + 1.0));
+    c = put(c, vec3(0.20, 0.04, 0.02), cov(fNed - 2.8));
+    c = put(c, vec3(0.96, 0.36, 0.12), cov(fNed - 1.5));
 
     // --- RIGHT DIAL: TACHOMETER ---
     vec2 dR = p - R;
@@ -4125,7 +4134,6 @@ void main() {
             c = put(c, vec3(0.08, 0.09, 0.11), tickd(dR, a, rr - 28.0, mix(8.0, 16.0, maj), mix(1.4, 2.6, maj)));
         }
     }
-    c = mStripes(c, p, vec2(R.x - 42.0, R.y - 82.0), 24.0, 10.0);
     vec2 gPos = vec2(R.x + 86.0, R.y + 132.0);
     vec2 gp = p - gPos;
     gp.x += gp.y * 0.25;
@@ -4140,21 +4148,30 @@ void main() {
     c = put(c, vec3(0.02, 0.02, 0.03), cov(rd - 44.0));
     c = put(c, vec3(0.25, 0.27, 0.30), ring(rd, 43.0, 44.5));
 
-    // right bottom oil temp arc & ///M logo
-    vec2 oC = vec2(R.x, R.y + 125.0);
-    float oR = 136.0;
-    for (int i = 0; i <= 8; i++) {
-        float oa = radians(142.0 + float(i) / 8.0 * 76.0);
-        c = put(c, vec3(0.88, 0.90, 0.94), tickd(p - oC, oa, oR, mod(float(i), 2.0) < 0.5 ? 10.0 : 6.0, 1.5));
+    // right bottom oil temp arc
+    vec2 oC = vec2(R.x, R.y + 126.0);
+    vec2 doil = p - oC;
+    float orad = length(doil);
+    float oDeg = degrees(atan(doil.x, -doil.y));
+    if (oDeg < 0.0) oDeg += 360.0;
+    float oSpan = step(143.0, oDeg) * step(oDeg, 217.0);
+    float oR = 138.0;
+    if (oSpan > 0.5) {
+        c = put(c, vec3(0.06, 0.08, 0.12), ring(orad, oR - 14.0, oR + 1.0));
+        c = put(c, vec3(0.68, 0.72, 0.78), ring(orad, oR - 1.2, oR + 0.4));
     }
-    float oAng = radians(142.0 + (1.0 - clamp(u_values.z, 0.0, 1.0)) * 76.0);
+    for (int i = 0; i <= 8; i++) {
+        float oa = radians(216.0 - float(i) / 8.0 * 72.0);
+        float maj = mod(float(i), 2.0) < 0.5 ? 1.0 : 0.0;
+        c = put(c, vec3(0.90, 0.92, 0.95), tickd(doil, oa, oR - 1.0, mix(5.5, 11.0, maj), mix(1.2, 2.0, maj)));
+    }
+    float oAng = radians(216.0 - clamp(u_values.z, 0.0, 1.0) * 72.0);
     vec2 oDir = vec2(sin(oAng), -cos(oAng));
-    c = put(c, vec3(0.92, 0.35, 0.12), cov(segd(p - oC, oDir * (oR - 22.0), oDir * (oR + 2.0)) - 1.8));
-    c = mStripes(c, p, vec2(R.x + 170.0, R.y + 240.0), 16.0, 6.5);
+    float oNed = segd(doil, oDir * (oR - 25.0), oDir * (oR + 1.0));
+    c = put(c, vec3(0.20, 0.04, 0.02), cov(oNed - 2.8));
+    c = put(c, vec3(0.96, 0.36, 0.12), cov(oNed - 1.5));
 
     // --- CENTRE CONSOLE (ON PURE BLACK) ---
-    c = mStripes(c, p, vec2(842.0, 178.0), 26.0, 11.0);
-
     float litSegs = clamp(u_g.z, 0.0, 1.0) * 14.0;
     for (int i = 0; i < 14; i++) {
         float sy = 492.0 - float(i) * 19.0;
@@ -4164,30 +4181,20 @@ void main() {
         c = put(c, scol, cov(bd));
     }
 
+    // 4 live tyre status dots beside the centre car sprite
     vec2 car = vec2(960.0, 386.0);
-    float body = rboxd(p, car, vec2(36.0, 82.0), 24.0);
-    c = put(c, vec3(0.95, 0.96, 0.97), cov(body));
-    c = put(c, vec3(0.18, 0.20, 0.24), cov(abs(rboxd(p, car + vec2(0.0, 14.0), vec2(28.0, 44.0), 14.0)) - 1.0));
-    c = put(c, vec3(0.08, 0.10, 0.13), cov(rboxd(p, car + vec2(0.0, 20.0), vec2(21.0, 26.0), 8.0)));
-    c = put(c, vec3(0.16, 0.18, 0.22), cov(rboxd(p, car + vec2(0.0, -34.0), vec2(24.0, 12.0), 5.0)));
     for (int k = 0; k < 4; k++) {
         float sx = (k == 0 || k == 2) ? -1.0 : 1.0;
         float sy = k < 2 ? -1.0 : 1.0;
         float st = k == 0 ? u_tyre.x : k == 1 ? u_tyre.y : k == 2 ? u_tyre.z : u_tyre.w;
         vec3 wc = st > 1.5 ? vec3(0.95, 0.18, 0.14) : st > 0.5 ? vec3(0.24, 0.88, 0.34) : vec3(0.32, 0.82, 0.38);
-        c = put(c, wc, cov(length(p - (car + vec2(sx * 48.0, sy * 48.0))) - 6.5));
+        c = put(c, wc, cov(length(p - (car + vec2(sx * 64.0, sy * 54.0))) - 6.5));
     }
 
     for (int i = 0; i < 3; i++) {
         float ry = 312.0 + float(i) * 84.0;
         c = put(c, vec3(0.35, 0.38, 0.42), cov(abs(p.y - ry) - 0.8) * step(1045.0, p.x) * step(p.x, 1235.0));
     }
-
-    float pill = rboxd(p, vec2(960.0, 536.0), vec2(58.0, 12.0), 4.0);
-    c = put(c, vec3(0.65, 0.68, 0.72), cov(abs(pill) - 1.0));
-    c = put(c, vec3(0.28, 0.30, 0.34), cov(segd(p, vec2(848.0, 558.0), vec2(800.0, 610.0)) - 1.2));
-    c = put(c, vec3(0.28, 0.30, 0.34), cov(segd(p, vec2(1072.0, 558.0), vec2(1120.0, 610.0)) - 1.2));
-    c = put(c, vec3(0.55, 0.58, 0.62), cov(rboxd(p, vec2(960.0, 600.0), vec2(110.0, 3.0), 1.5)));
 
     gl_FragColor = vec4(c, 1.0);
 }
