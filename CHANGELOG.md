@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 6 2026
 
+- **Cluster Themes 0.19.32:** redraw the M3 Photo cockpit more closely to the reference: larger twin dials, exact white faces, red/orange shift sector, blue centre console and top-down car shape.
 - **Cluster Themes 0.19.31:** finalize the M3 Photo theme with its reference preview and standard bottom status strip.
 - **Cluster Themes 0.19.30:** add the M3 Photo theme recreated from the reference cockpit image, with twin speed/rev dials, blue centre console and live vehicle readouts.
 - **Cluster Themes 0.19.29:** replace Aero's right-side tyre display with a Vector-style music panel showing cover art, title, artist, elapsed and remaining time, or the Vector-style readout fallback when nothing plays.

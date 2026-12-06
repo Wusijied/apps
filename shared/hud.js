@@ -2605,6 +2605,7 @@ class HudApp {
             c.uniform(ref, 'u_center', [C[0] - w.x, C[1] - w.y, C[2], C[3]]);
             c.uniform(ref, 'u_tachA', [R[0] - w.x, R[1] - w.y, R[2], 0]);
             c.uniform(ref, 'u_red', [(w.zones ? w.zones[1] : 7000) / (w.tach ? w.tach[3] * 1000 : 8000), 0]);
+            c.uniform(ref, 'u_values', [0, 0, 0, 0]);
         } else if (w.type === 'm3dash') {
             const us = this.setting('units') === 'us';
             const sp = this._raw('speed'), rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');

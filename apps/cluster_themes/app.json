@@ -2,7 +2,7 @@
   "id": "cluster_themes",
   "title": "Cluster Themes",
   "description": "Redraws the instrument cluster with GT3, M-style, M3 Photo, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.31",
+  "version": "0.19.32",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
