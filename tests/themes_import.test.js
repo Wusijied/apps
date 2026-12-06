@@ -20,7 +20,7 @@ try {
 const appDir = path.join(__dirname, '../apps/cluster_themes');
 const hudDir = path.join(appDir, 'hud');
 const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
-const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'veloce', 'vetro', 'viaggio'];
+const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'm3', 'rosso', 'veloce', 'vetro', 'viaggio'];
 const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'garland', 'nav']);
 const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
 const tokenSource = hudSource.slice(hudSource.indexOf('    _token(tok)'), hudSource.indexOf('    _tankLitres()', hudSource.indexOf('    _token(tok)')));

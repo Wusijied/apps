@@ -28,6 +28,7 @@ const TYPES = {
     gridlabels: ['font'],
     segbar: ['signal', 'max'],
     mdash: [],
+    m3dash: ['left', 'right', 'center', 'tach'],
     sdash: ['geo', 'k', 'band', 'ticks', 'fuelSeg', 'oilSeg', 'strip', 'topEnd'],
     mview: ['path', 'scale', 'dial', 'dialAng', 'line'],
     vdash: ['tach', 'segs'],

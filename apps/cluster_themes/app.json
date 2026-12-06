@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.29",
+  "description": "Redraws the instrument cluster with GT3, M-style, M3 Photo, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso and Viaggio themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.31",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -149,6 +149,10 @@
           "Vector"
         ],
         [
+          "m3",
+          "M3 Photo"
+        ],
+        [
           "sport",
           "Sport"
         ],
@@ -263,6 +267,10 @@
           "Vector"
         ],
         [
+          "m3",
+          "M3 Photo"
+        ],
+        [
           "sport",
           "Sport"
         ],
@@ -363,6 +371,10 @@
           "Vector"
         ],
         [
+          "m3",
+          "M3 Photo"
+        ],
+        [
           "sport",
           "Sport"
         ],
@@ -461,6 +473,10 @@
         [
           "vector",
           "Vector"
+        ],
+        [
+          "m3",
+          "M3 Photo"
         ],
         [
           "sport",
@@ -567,6 +583,10 @@
           "Vector"
         ],
         [
+          "m3",
+          "M3 Photo"
+        ],
+        [
           "sport",
           "Sport"
         ],
@@ -669,6 +689,10 @@
         [
           "vector",
           "Vector"
+        ],
+        [
+          "m3",
+          "M3 Photo"
         ],
         [
           "sport",

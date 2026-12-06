@@ -2597,6 +2597,32 @@ class HudApp {
             c.uniform(ref, 'u_fuel', [F[0] - w.x, F[1] - w.y, F[2], 0]);
             c.uniform(ref, 'u_hv', this._hvAt(w) ? this._hvAt(w).concat([0]) : [-1, 0, 1, 0]);
             c.uniform(ref, 'u_hvLie', [w.mapHv && this.setting('mapHere') ? 1 : 0]);
+        } else if (w.type === 'm3dash') {
+            const L = w.left || [350, 344, 270], R = w.right || [1570, 344, 270], C = w.center || [960, 340, 520, 420];
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_left', [L[0] - w.x, L[1] - w.y, L[2], 0]);
+            c.uniform(ref, 'u_right', [R[0] - w.x, R[1] - w.y, R[2], 0]);
+            c.uniform(ref, 'u_center', [C[0] - w.x, C[1] - w.y, C[2], C[3]]);
+            c.uniform(ref, 'u_tachA', [R[0] - w.x, R[1] - w.y, R[2], 0]);
+            c.uniform(ref, 'u_red', [(w.zones ? w.zones[1] : 7000) / (w.tach ? w.tach[3] * 1000 : 8000), 0]);
+        } else if (w.type === 'm3dash') {
+            const us = this.setting('units') === 'us';
+            const sp = this._raw('speed'), rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const fuel = this._raw('fuel'), oil = this._raw('oil'), coolant = this._raw('coolant');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const vals = [
+                q(isNum(sp) ? (us ? sp * 0.621371 : sp) / 360 : 0),
+                q(isNum(rpm) ? rpm / 8000 : 0),
+                q(isNum(fuel) ? fuel : 0),
+                q(isNum(oil) ? (oil - 50) / 100 : 0),
+                q(isNum(coolant) ? (coolant - 50) / 80 : 0),
+            ];
+            const key = vals.join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            const R = w.right || [1570, 344, 270];
+            x.c.uniform(x.ref, 'u_tachA', [R[0] - w.x, R[1] - w.y, R[2], vals[1]]);
+            x.c.uniform(x.ref, 'u_values', [vals[0], vals[2], vals[3], vals[4]]);
         } else if (w.type === 'gdash') {
             // Circuit (tools/gen_circuit.py): "tach" [cx, cy, r, start deg, sweep deg, thousands], "zones" [amber, red] rpm,
             // "left" / "right" [cx, cy, r] (the side dials), "gbox" [cx, cy, half w, half h] (the gear's box), "car"
@@ -3751,6 +3777,7 @@ class HudApp {
         if (w.type === 'cdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(T[6] * 1000)]]; }
         if (w.type === 'ldash') { const A = w.arc; return ['u_arcA', [A[4], A[5], A[6], f(A[7] * 1000)]]; }
         if (w.type === 'adash') { const Sc = w.scale; return ['u_scale', [Sc[0] - w.x, Sc[1] - w.x, Sc[2], f(Sc[2] * 1000)]]; }
+        if (w.type === 'm3dash') { const T = w.tach; return ['u_tachA', [T[0] - w.x, T[1] - w.y, T[2], f(T[3] * 1000)]]; }
         if (w.type === 'gdash' || w.type === 'rdash' || w.type === 'rneedle' || w.type === 'giface' || w.type === 'gineedle') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(T[5] * 1000)]]; }
         if (w.type === 'vdash') { const T = w.tach; return ['u_tachA', [T[4], T[5], T[6], f(VDASH_RPM)]]; }
         if (w.type === 'ropod' || w.type === 'vitach') { const T = w.tach; return ['u_tach', [T[0] - w.x, T[1] - w.y, T[2], f(8000)]]; }

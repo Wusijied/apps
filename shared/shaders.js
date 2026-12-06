@@ -3980,4 +3980,89 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
+const M3DASH = `// M3 Photo virtual cockpit: black/blue background, white speed dial, red-shift tachometer and blue centre stack.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_left;
+uniform vec4 u_right;
+uniform vec4 u_center;
+uniform vec4 u_tachA;
+uniform vec2 u_red;
+uniform vec4 u_values;
+uniform float u_plain;
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float segd(vec2 p, vec2 a, vec2 b) {
+    vec2 ba = b - a;
+    float h = clamp(dot(p - a, ba) / max(dot(ba, ba), 0.001), 0.0, 1.0);
+    return length(p - a - ba * h);
+}
+vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
+
+void main() {
+    vec2 p = v_uv * u_size;
+    vec3 c;
+    if (u_plain > 0.5) {
+        c = vec3(0.0);
+    } else {
+        float gl = exp(-dot((p - vec2(960.0, 320.0)) / vec2(760.0, 430.0),
+                            (p - vec2(960.0, 320.0)) / vec2(760.0, 430.0)));
+        c = mix(vec3(0.025, 0.035, 0.055), vec3(0.055, 0.105, 0.16), gl);
+    }
+
+    vec2 L = u_left.xy, R = u_right.xy;
+    float lr = u_left.z, rr = u_right.z;
+    c = put(c, vec3(0.025, 0.028, 0.036), cov(length(p - L) - lr));
+    c = put(c, vec3(0.93, 0.94, 0.95), cov(abs(length(p - L) - lr) - 2.0));
+    c = put(c, vec3(0.93, 0.94, 0.95), cov(abs(length(p - L) - (lr - 24.0)) - 1.0));
+    c = put(c, vec3(0.025, 0.028, 0.036), cov(length(p - R) - rr));
+    c = put(c, vec3(0.93, 0.94, 0.95), cov(abs(length(p - R) - rr) - 2.0));
+    c = put(c, vec3(0.93, 0.94, 0.95), cov(abs(length(p - R) - (rr - 24.0)) - 1.0));
+
+    // tick marks on both dials
+    for (int i = 0; i < 36; i++) {
+        float q = float(i) / 36.0;
+        float ang = radians(130.0 + q * 280.0);
+        vec2 dir = vec2(sin(ang), -cos(ang));
+        float len = mod(float(i), 4.0) < 0.5 ? 13.0 : 7.0;
+        c = put(c, vec3(0.94, 0.95, 0.96), cov(abs(segd(p, L + dir * (lr - 18.0), L + dir * (lr - 18.0 - len))) - 1.2));
+        float rad = rr;
+        c = put(c, vec3(0.94, 0.95, 0.96), cov(abs(segd(p, R + dir * (rad - 18.0), R + dir * (rad - 18.0 - len))) - 1.2));
+    }
+
+    // right red shift zone
+    for (int i = 0; i < 12; i++) {
+        float q = 0.72 + float(i) / 12.0 * 0.28;
+        float ang = radians(130.0 + q * 280.0);
+        vec2 dir = vec2(sin(ang), -cos(ang));
+        c = put(c, vec3(1.0, 0.35, 0.05), cov(abs(segd(p, R + dir * (rr - 38.0), R + dir * (rr - 19.0))) - 3.0));
+    }
+
+    // left needle, right tach needle
+    float sang = radians(130.0 + u_values.x * 280.0);
+    vec2 sdir = vec2(sin(sang), -cos(sang));
+    c = put(c, vec3(0.93, 0.12, 0.16), cov(abs(segd(p, L + sdir * 18.0, L + sdir * (lr - 35.0))) - 2.0));
+    float rang = radians(130.0 + u_tachA.w * 280.0);
+    vec2 rdir = vec2(sin(rang), -cos(rang));
+    vec3 needle = u_tachA.w > u_red.x ? vec3(1.0, 0.12, 0.10) : vec3(0.94, 0.62, 0.08);
+    c = put(c, needle, cov(abs(segd(p, R + rdir * 18.0, R + rdir * (rr - 30.0))) - 2.2));
+
+    // central blue console
+    vec2 C = u_center.xy;
+    vec2 hh = vec2(u_center.z * 0.5, u_center.w * 0.5);
+    vec2 q = abs(p - C) - hh;
+    float cd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    c = put(c, vec3(0.025, 0.055, 0.095), cov(cd));
+    c = put(c, vec3(0.06, 0.17, 0.25), cov(abs(cd) - 1.0));
+    c = put(c, vec3(0.08, 0.22, 0.31), cov(length(p - C) - 82.0));
+
+    gl_FragColor = vec4(c, 1.0);
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, m3dash: M3DASH, mview: MVIEW, vdash: VDASH, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
