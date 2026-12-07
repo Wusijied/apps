@@ -127,6 +127,12 @@ Calm and premium. One ribbon of light runs along under the top edge of the clust
 <p align="center"><img src="../../docs/images/cluster-ribbon.png" width="900" alt="Ribbon theme"></p>
 <p align="center"><img src="../../docs/images/cluster-ribbon-christmas.png" width="900" alt="Ribbon theme, Christmas edition"></p>
 
+### Runway
+
+Two perspective rev bars lean apart like a runway seen from the cockpit, with white rails, per-thousand numbers and a carbon-weave column that lights up with the revs. The gear, drive mode and speed sit between the bars; power and torque rings are on the right. The left panel can show a G-meter or four configurable readouts.
+
+<p align="center"><img src="../../docs/images/cluster-runway.png" width="900" alt="Runway theme"></p>
+
 ### Apex
 
 A mid-engine supercar-style needle dash with a round rev counter, red glow, configurable left gauges and a G-meter.
@@ -159,7 +165,7 @@ A hooded, configurable-colour rev dial between two pods, with optional map, medi
 
 A glowing round rev counter between two lens-shaped panels on red carbon, with animated gear changes and selectable backgrounds.
 
-Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
+Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno, Ribbon and Runway have no map window yet; with "Show Waze map inside the theme" on, Waze stays in its usual place while they show.
 
 ## Off and drive modes
 

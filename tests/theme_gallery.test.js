@@ -20,7 +20,7 @@ try {
 }
 
 const page = Object.create(Page.prototype);
-const looks = Array.from({ length: 18 }, (_, i) => 'theme' + (i + 1));
+const looks = Array.from({ length: 19 }, (_, i) => 'theme' + (i + 1));
 const targets = {};
 const canvas = {
     card() {},
@@ -54,7 +54,7 @@ targets['look:next']();
 clearTargets();
 page.lookHero(canvas, 520);
 assert.strictEqual(page.lookPage, 2, 'next page should be reachable');
-assert.strictEqual(themeTargets().length, 2, 'last page should show the remaining themes');
+assert.strictEqual(themeTargets().length, 3, 'last page should show the remaining themes');
 
 targets['look:previous']();
 clearTargets();

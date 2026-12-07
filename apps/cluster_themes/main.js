@@ -38,7 +38,7 @@ mgu.run({
         if (!hud) return;
         new Page(ctx, hud, {
             title: ctx.spec.title, what: 'cluster',
-            look: { name: 'Themes', style: 'hero', tags: { gt3: 'race dash', m: 'M8 style', mview: 'M3 / M5 look', vector: 'music panel', sport: 'Live Cockpit', minimal: 'just the speed', track: 'tyres + temps', drag: '0-60 timer', rally: 'rev arc · G-meter', retro80s: '80s digital', cruise: 'calm · trip', dyno: 'safety tiles', ribbon: 'calm · holidays', apex: 'needle dash · G-meter', veloce: 'arc · hex', circuit: 'three dials · red band', aero: 'rev rail · navy', vetro: 'dial under glass · floor', hexa: 'glass arc · hex floor', giallo: 'hooded dial · two pods', rosso: 'gear dial · red carbon', viaggio: 'map dash' } },
+            look: { name: 'Themes', style: 'hero', tags: { gt3: 'race dash', m: 'M8 style', mview: 'M3 / M5 look', vector: 'music panel', sport: 'Live Cockpit', minimal: 'just the speed', track: 'tyres + temps', drag: '0-60 timer', rally: 'rev arc · G-meter', retro80s: '80s digital', cruise: 'calm · trip', dyno: 'safety tiles', ribbon: 'calm · holidays', runway: 'twin rev bars', apex: 'needle dash · G-meter', veloce: 'arc · hex', circuit: 'three dials · red band', aero: 'rev rail · navy', vetro: 'dial under glass · floor', hexa: 'glass arc · hex floor', giallo: 'hooded dial · two pods', rosso: 'gear dial · red carbon', viaggio: 'map dash' } },
             tabs: ['look', 'readouts', 'badge', 'map', 'alerts', 'gmeter', 'settings'],
             settingThemes: {
                 leftTop: ['apex', 'circuit', 'aero'], leftBottom: ['apex', 'circuit', 'aero'],
@@ -49,7 +49,7 @@ mgu.run({
                 tachSpeed: ['apex'], dialGlow: ['apex'], leftStyle: ['apex'], gaugeFill: ['apex'], rightPanel: ['apex'],
                 vetroCamTach: ['apex', 'circuit', 'vetro'],
             },
-            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'showBoost', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday', 'demo', 'shiftLight', 'backdrops', 'circuitColor', 'circuitMap', 'gialloFace', 'gialloRight', 'gialloLeft', 'gialloBg', 'rossoBg', 'viaggioFace', 'vetroDial', 'vetroRev', 'vetroBright', 'vetroPeak', 'vetroHv', 'aeroBackdrop', 'apexBackdrop', 'tachResponse', 'gearStyle', 'gearSource', 'tachSpeed', 'readingsCheck', 'dialGlow', 'leftStyle', 'leftTop', 'leftBottom', 'gaugeFill', 'rightPanel', 'vetroCamTach'],
+            settings: ['units', 'tempUnits', 'pressureUnits', 'powerUnits', 'clock', 'timeZone', 'tankLitres', 'redline', 'shiftBefore', 'coldGuard', 'showBoost', 'nightDim', 'cameraNotch', 'keepStrip', 'autoStart', 'holiday', 'runwayLeft', 'demo', 'shiftLight', 'backdrops', 'circuitColor', 'circuitMap', 'gialloFace', 'gialloRight', 'gialloLeft', 'gialloBg', 'rossoBg', 'viaggioFace', 'vetroDial', 'vetroRev', 'vetroBright', 'vetroPeak', 'vetroHv', 'aeroBackdrop', 'apexBackdrop', 'tachResponse', 'gearStyle', 'gearSource', 'tachSpeed', 'readingsCheck', 'dialGlow', 'leftStyle', 'leftTop', 'leftBottom', 'gaugeFill', 'rightPanel', 'vetroCamTach'],
             // the drive mode check's candidates this app's app.json listens to (issue #8; shared/hud.js modeDiagLines)
             modeCheck: ['HMI', 'MDrive', 'Engine', 'Sport2'],
         }).start();

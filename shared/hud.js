@@ -296,7 +296,7 @@ const GIALLO_FACES = {
 };     // ms: Hexa's peak mark stays this long after a pull before it fades
 const HEXA_PEAK_HOLD = 2500;
 const REV_PEAK_DROP = 0.06, REV_PEAK_HOLD = 400, REV_PEAK_FADE = 1000, REV_PEAK_MIN = 0.45;   // Vetro's lit ladder: its peak mark
-const ROSSO_PEAK_HOLD = 4000, GEAR_SLIDE_MS = 260, ROSSO_FUEL_LOW = 0.1, ROSSO_HOT_C = 118;
+const ROSSO_PEAK_HOLD = 4000, ROSSO_FUEL_LOW = 0.1, ROSSO_HOT_C = 118;
 const VIAGGIO_FACES = {
     white: { face: [0.93, 0.93, 0.94], zone: [1.0, 0.55, 0.24] },
     yellow: { face: [1.0, 0.737, 0.086], zone: [0.969, 0.5, 0.094] },
@@ -375,7 +375,7 @@ function unknownAlbum(v) { return /^(?:unknown\s+album|album\s+unknown|未知专
 /** Seconds as m:ss. */
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)
 const ROAD_DASH_M = 12;            // the Sport road: metres per dash and gap (shaders.js sdash u_road)
-const CUE_TYPES = { lights: true, shiftbar: true, revbar: true, revarc: true, ribbon: true, mtach: true };
+const CUE_TYPES = { lights: true, shiftbar: true, revbar: true, revarc: true, ribbon: true, mtach: true, runway: true };
 // the shift-light test (page.js Alerts): rpm climbs from TEST_FROM to just past the shift point, then holds
 const TEST_FROM = 1500, TEST_CLIMB_MS = 2500, TEST_HOLD_MS = 1200;
 // night colours (Cluster Themes "nightDim"): after sunset the theme's whites and greys go to this brightness
@@ -1627,6 +1627,18 @@ class HudApp {
 
     _barMax(w) { return Math.ceil(this.setting('redline') / 1000) * 1000 + ((w && w.over) || 0); }
 
+
+    /** 0..1 of the bar for a readout slot (for Runway's rings and segmented bars). */
+    _slotFrac(id) {
+        const sn = id ? this.slotSensor(this.activeName, id, this.layoutSlots) : null;
+        const bar = sn ? TILE_BAR[sn.id] : null;
+        if (!bar) return 0;
+        const mx = bar.max === 'rpm' ? this._barMax() : bar.max;
+        let raw = this._raw(bar.raw);
+        if (bar.abs && isNum(raw)) raw = Math.abs(raw);
+        return isNum(raw) && mx !== bar.min ? Math.min(1, Math.max(0, (raw - bar.min) / (mx - bar.min))) : 0;
+    }
+
     /** The shift point now ({ rpm, cold }) and whether the rpm is at or past it. */
     _shift() {
         const d = this.car.data();
@@ -1854,6 +1866,11 @@ class HudApp {
         if (tok.indexOf('slot') === 0 && tok.indexOf(':') > 0) {
             const kind = tok.slice(0, tok.indexOf(':')), sn = this.slotSensor(this.activeName, tok.slice(kind.length + 1), this.layoutSlots);
             if (kind === 'slot') return this.sensorValue(sn);
+            if (kind === 'slotTitle') {
+                if (!sn) return '';
+                const title = String(sn.name || sn.head || '').split(',')[0].trim();
+                return title.replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bg\b/g, 'G');
+            }
             if (kind === 'slotHead') return sn ? sn.head : '';
             if (kind === 'slotHeadS') return sn ? sn.short || sn.head : '';     // M's slot rows: LAST SHIFT -> SHIFTED
             // the heading with the unit, for a slot with no unit of its own: "FUEL %" (a temperature's ° is on its value)
@@ -2808,6 +2825,30 @@ class HudApp {
             c.uniform(ref, 'u_bulbs', [t.bulbs ? 1 : 0]);
             c.uniform(ref, 'u_value', [0]);
             c.uniform(ref, 'u_flash', [0]);
+        } else if (w.type === 'runway') {
+            const B = w.bars, Y = w.barY, max = this._barMax();
+            const ln = [];
+            (w.lines || []).slice(0, 8).forEach((g) => ln.push(g[0] - w.x, g[1] - w.y, g[2] - w.x, g[3] - w.y));
+            while (ln.length < 32) ln.push(0);
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_bar', [B[0] - w.x, B[1] - w.x, B[2] - w.x, B[3] - w.x]);
+            c.uniform(ref, 'u_barY', [Y[0] - w.y, Y[1] - w.y, Y[2] - w.x]);
+            c.uniform(ref, 'u_n', [max / 1000]);
+            c.uniform(ref, 'u_redFrom', [Math.min(this.setting('redline'), max - 500) / 1000]);
+            c.uniform(ref, 'u_line', ln, { type: 'vec4' });
+            c.uniform(ref, 'u_nline', [Math.min(8, (w.lines || []).length)]);
+            c.uniform(ref, 'u_lit', rgb(color(t, 'barLit')));
+            c.uniform(ref, 'u_off', rgb(color(t, 'barOff')));
+            c.uniform(ref, 'u_frame', rgb(t.line));
+            c.uniform(ref, 'u_red', rgb(t.hot));
+            c.uniform(ref, 'u_redOff', rgb(color(t, 'redOff')));
+            c.uniform(ref, 'u_trk', rgb(color(t, 'ringTrack')));
+            c.uniform(ref, 'u_ink', rgb(t.ink));
+            c.uniform(ref, 'u_flash', [0]);
+            const a = this._atlas(w.font || 'w_num2', x.ci);
+            c.bind(ref, 'u_font', a.ref);
+            c.uniform(ref, 'u_grid', [a.cols, a.rows]);
+            c.uniform(ref, 'u_cell', [a.cellW / a.cellH, a.chars.indexOf('0')]);
         } else if (w.type === 'deco') {
             const D = t.decoColors || [t.accent, t.fg, t.dim], keep = (w.keep || []).slice(0, 4);
             c.uniform(ref, 'u_size', [w.w, w.h]);
@@ -3227,6 +3268,24 @@ class HudApp {
             x.last = key;
             x.c.uniform(x.ref, 'u_value', [q]);
             x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
+        } else if (w.type === 'runway') {
+            const E = this._barMax() / 1000 + 0.5, q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 400) / 400;
+            const rpm = this._raw('rpm');
+            const rings = [0, 1].map((i) => (w.rings || [])[i]), mtrs = [0, 1].map((i) => (w.mtrs || [])[i]);
+            const rv = rings.map((g) => (g ? q(this._slotFrac(g.slot)) : 0)), mv = mtrs.map((m) => (m ? q(this._slotFrac(m.slot)) : 0));
+            const vr = isNum(rpm) ? q(rpm / 1000 / E) * E : 0;
+            const key = [vr, this.flash ? 1 : 0].concat(rv, mv).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_val', [vr]);
+            x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
+            const ru = [], mu = [];
+            rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
+            mtrs.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));
+            while (ru.length < 16) ru.push(0);
+            while (mu.length < 16) mu.push(0);
+            x.c.uniform(x.ref, 'u_ring', ru, { type: 'vec4' });
+            x.c.uniform(x.ref, 'u_mtr', mu, { type: 'vec4' });
         } else if (w.type === 'shiftbar' || w.type === 'revarc') {
             const rpm = this._raw('rpm');
             const segs = w.segments || (w.type === 'revarc' ? 30 : 40);
@@ -3372,29 +3431,40 @@ class HudApp {
             const cf = isNum(cool) ? Math.round(Math.min(1, Math.max(0, (cool - 50) / 80)) * 100) / 100 : 0;
             const wn = (isNum(fuel) && fuel < ROSSO_FUEL_LOW ? 1 : 0) + (isNum(cool) && cool > ROSSO_HOT_C ? 2 : 0);
             const pulse = wn ? Math.round((0.5 + 0.5 * Math.sin(now / 318)) * 10) / 10 : 0;
-            const key = [ff, cf, wn, pulse].join('|');
+            const tach = this._tachUniform(x);
+            const sh = this._shiftNow(now);
+            const key = [tach[1][3], sh.join(','), ff, cf, wn, pulse].join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_arcs', [ff, cf, wn, pulse]);
-        } else if (w.type === 'rogear') {
-            // Rosso: the gear; on a change the old one slides out as the new one slides in (up on an upshift)
-            const g = this._token('gearnum'), a = x.atlas;
-            if (x.gear === undefined) { x.gear = g; x.from = null; x.at = 0; }
-            if (g !== x.gear) {
-                const n0 = parseInt(x.gear, 10), n1 = parseInt(g, 10);
-                x.dir = isNum(n0) && isNum(n1) && n1 < n0 ? -1 : 1;
-                x.from = x.gear; x.gear = g; x.at = now;
-            }
-            const t = x.from === null ? 1 : Math.min(1, (now - x.at) / GEAR_SLIDE_MS);
-            if (t >= 1) x.from = null;
-            const idx = (ch) => { const k = ch ? a.chars.indexOf(ch.charAt(0)) : -1; return k; };
-            // each glyph sits at the atlas pen with its advance: centred, its middle on the disc's
-            const shift = (ch) => (ch && isNum(a.adv[ch.charAt(0)]) ? a.cellW / 2 - (a.pen + a.adv[ch.charAt(0)] / 2) : 0);
-            const key = [x.from, x.gear, Math.round(t * 30)].join('|');
+            x.c.uniform(x.ref, 'u_shift', sh);
+            x.c.uniform(x.ref, tach[0], tach[1]);
+        } else if (w.type === 'giface' || w.type === 'gineedle') {
+            // Giallo: keep the face/needle tach uniform synchronized with RPM.
+            const tach = this._tachUniform(x);
+            const sh = w.type === 'giface' ? this._shiftNow(now) : null;
+            const key = [tach[1][3], sh ? sh.join(',') : ''].join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_gear', [idx(x.from), idx(x.gear), t, x.dir || 1]);
-            x.c.uniform(x.ref, 'u_pen', [shift(x.from), shift(x.gear), w.travel || 120, w.disc]);
+            x.c.uniform(x.ref, tach[0], tach[1]);
+            if (sh) x.c.uniform(x.ref, 'u_shift', sh);
+        } else if (w.type === 'rneedle') {
+            // Vetro: the separate needle layer uses the same normalized RPM as the dial.
+            const tach = this._tachUniform(x);
+            if (!force && tach[1][3] === x.last) return;
+            x.last = tach[1][3];
+            x.c.uniform(x.ref, tach[0], tach[1]);
+        } else if (w.type === 'rogear') {
+            // Rosso: keep the gear glyph static to avoid cross-frame ghosting on cluster-render.
+            const g = this._token('gearnum'), a = x.atlas;
+            const idx = (ch) => { const k = ch ? a.chars.indexOf(ch.charAt(0)) : -1; return k; };
+            // each glyph sits at the atlas pen with its advance: centred, its middle on the disc
+            const shift = (ch) => (ch && isNum(a.adv[ch.charAt(0)]) ? a.cellW / 2 - (a.pen + a.adv[ch.charAt(0)] / 2) : 0);
+            const key = String(g);
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_gear', [-1, idx(g), 1, 1]);
+            x.c.uniform(x.ref, 'u_pen', [0, shift(g), w.travel || 120, w.disc]);
         } else if (w.type === 'gihv') {
             const v = this._raw('hvSoc'), lv = isNum(v) ? Math.round(Math.min(1, Math.max(0, v / 100)) * 200) / 200 : -1;
             if (!force && lv === x.last) return;

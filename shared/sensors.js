@@ -3,6 +3,7 @@
  * sensors.js - what a readout slot can show (both apps). Only values the car really sends us (hud.js reads them);
  * nothing is made up. A layout names its slots ("slots": [{ id, where, default }]) and its text widgets show
  *   {{slot:<id>}}      the value            {{slotHead:<id>}}   the name, upper case (the box's heading)
+ *   {{slotTitle:<id>}} the sensor name, title case (the ring gauge's label)
  *   {{slotUnit:<id>}}  the unit, upper case {{slotSuffix:<id>}} '°' for temperatures, else nothing
  *   {{slotHeadU:<id>}} the name and, unless the value carries a °, its unit ("FUEL %": a slot with no unit box)
  *   {{slotHeadS:<id>}} the short name where a theme has less room ("short", else the name: M's slot rows)

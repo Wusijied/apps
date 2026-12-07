@@ -20,9 +20,13 @@ try {
 const appDir = path.join(__dirname, '../apps/cluster_themes');
 const hudDir = path.join(appDir, 'hud');
 const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
-const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'veloce', 'vetro', 'viaggio'];
+const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'runway', 'veloce', 'vetro', 'viaggio'];
 const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'garland', 'nav']);
 const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
+assert(/w\.type === 'giface' \|\| w\.type === 'gineedle'/.test(hudSource), 'Giallo needs RPM updates for its face and needle');
+assert(/w\.type === 'ropod'/.test(hudSource) && /tach\[1\]\[3\]/.test(hudSource), 'Rosso pod needs RPM updates');
+assert(/w\.type === 'rneedle'/.test(hudSource), 'Vetro needle needs RPM updates');
+assert(hudSource.indexOf("if (kind === 'slotTitle')") >= 0, 'Runway ring title tokens should be supported');
 const tokenSource = hudSource.slice(hudSource.indexOf('    _token(tok)'), hudSource.indexOf('    _tankLitres()', hudSource.indexOf('    _token(tok)')));
 const tokenCases = new Set(Array.from(tokenSource.matchAll(/case '([^']+)'/g), (match) => match[1]));
 const tokenPrefixes = ['slot', 'tyreP:', 'tyreT:', 'spd:', 'temp:', 'setup:', 'signal:'];
@@ -67,6 +71,7 @@ themes.forEach((name) => {
     assert(!layout.widgets.some((widget) => widget.id === 'map_media_cover'), name + ' should not place cover art inside the map');
 });
 
+
 const mview = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'mview.json'), 'utf8'));
 assert(mview.widgets.find((widget) => widget.type === 'mview').path.length <= 16, 'M view path should fit its uniform arrays');
 ['speed', 'speed2'].forEach((id) => {
@@ -95,6 +100,12 @@ assert(aero.widgets.some((widget) => widget.id === 'media_title') && aero.widget
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
-    assert.deepStrictEqual(layout.widgets.filter((widget) => widget.stripRow), vectorStatus,
-        name + ' should use the Vector bottom status strip');
+    if (name !== 'runway') {
+        assert.deepStrictEqual(layout.widgets.filter((widget) => widget.stripRow), vectorStatus,
+            name + ' should use the Vector bottom status strip');
+    }
 });
+
+const runway = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'runway.json'), 'utf8'));
+assert(runway.widgets.some((widget) => widget.stripRow === 'l'), 'Runway should keep the left bottom status strip');
+assert(runway.widgets.some((widget) => widget.stripRow === 'r'), 'Runway should keep the right bottom status strip');
