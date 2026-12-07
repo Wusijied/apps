@@ -20,8 +20,8 @@ try {
 const appDir = path.join(__dirname, '../apps/cluster_themes');
 const hudDir = path.join(appDir, 'hud');
 const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
-const themes = ['aero', 'apex', 'circuit', 'giallo', 'hexa', 'rosso', 'runway', 'veloce', 'vetro', 'viaggio'];
-const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'garland', 'nav']);
+const themes = ['aero', 'apex', 'arrowhead', 'circuit', 'giallo', 'hexa', 'rosso', 'runway', 'veloce', 'vetro', 'viaggio'];
+const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'picture', 'garland', 'nav']);
 const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
 assert(/w\.type === 'giface' \|\| w\.type === 'gineedle'/.test(hudSource), 'Giallo needs RPM updates for its face and needle');
 assert(/w\.type === 'ropod'/.test(hudSource) && /tach\[1\]\[3\]/.test(hudSource), 'Rosso pod needs RPM updates');
@@ -100,11 +100,16 @@ assert(aero.widgets.some((widget) => widget.id === 'media_title') && aero.widget
 const vectorStatus = vector.widgets.filter((widget) => widget.stripRow);
 themes.forEach((name) => {
     const layout = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', name + '.json'), 'utf8'));
-    if (name !== 'runway') {
+    if (name !== 'runway' && name !== 'arrowhead') {
         assert.deepStrictEqual(layout.widgets.filter((widget) => widget.stripRow), vectorStatus,
             name + ' should use the Vector bottom status strip');
     }
 });
+
+const arrowhead = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'arrowhead.json'), 'utf8'));
+assert(arrowhead.widgets.some((widget) => widget.id === 'art_left'), 'Arrowhead should have its left artwork');
+assert(arrowhead.widgets.some((widget) => widget.id === 'speed_digits'), 'Arrowhead should have its speed digits');
+assert(fs.existsSync(path.join(appDir, 'hud/images/arrowhead/art-left.png')), 'Arrowhead should include art-left.png');
 
 const runway = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'runway.json'), 'utf8'));
 assert(runway.widgets.some((widget) => widget.stripRow === 'l'), 'Runway should keep the left bottom status strip');

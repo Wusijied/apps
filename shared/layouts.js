@@ -54,6 +54,8 @@ const TYPES = {
     mediaart: [],
     swatch: [],
     swatchimg: [],
+    picture: [],
+    arrowhead: ['bars', 'angles', 'red'],
     boxes: ['boxes'],
     atext: ['text', 'font'],
     dial: ['measure'],

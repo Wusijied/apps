@@ -4168,4 +4168,48 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
+const ARROWHEAD = `// Arrowhead theme: eight angled gold progress bars (3 speed, 3 rev, fuel, coolant) in one effect layer.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_b[8];   // cx, cy, length, thickness (panel px)
+uniform vec4 u_p[8];   // radians(angle), value 0..1, zoneFrom 0..1, zoneTo 0..1
+uniform vec4 u_c0[8];  // start RGB, zoneColor (0 = none, 1 = danger red, 2 = warning amber)
+uniform vec4 u_c1[8];  // end RGB, 0
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+
+void main() {
+    vec2 p = v_uv * u_size;
+    vec3 c = vec3(0.0);
+    float alpha = 0.0;
+    for (int i = 0; i < 8; i++) {
+        vec4 b = u_b[i];
+        vec4 pr = u_p[i];
+        if (b.z <= 0.0 || pr.y <= 0.001) continue;
+        vec2 q = p - b.xy;
+        float ca = cos(pr.x), sa = sin(pr.x);
+        vec2 l = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
+        float x = l.x / b.z + 0.5;
+        float ax = cov(abs(l.x) - b.z * 0.5);
+        float ay = cov(abs(l.y) - b.w * 0.5);
+        float av = cov((x - pr.y) * b.z);
+        float a = ax * ay * av;
+        if (a > 0.001) {
+            vec3 col = mix(u_c0[i].rgb, u_c1[i].rgb, clamp(x, 0.0, 1.0));
+            if (u_c0[i].w > 0.5 && x >= pr.z && x <= pr.w) {
+                col = u_c0[i].w > 1.5 ? vec3(1.0, 0.604, 0.122) : vec3(1.0, 0.231, 0.188);
+            }
+            c = mix(c, col, a);
+            alpha = max(alpha, a);
+        }
+    }
+    gl_FragColor = vec4(c, alpha);
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, arrowhead: ARROWHEAD, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };

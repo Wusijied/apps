@@ -518,6 +518,7 @@ module.exports = {
     CoverArtAssembler,
     MediaCover,
     decodeCover,
+    decodeImage,
     thumbnail,
     trackId,
     coverFile,

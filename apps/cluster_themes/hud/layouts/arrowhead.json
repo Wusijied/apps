@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 2,
+  "name": "Arrowhead",
+  "theme": "arrowhead",
+  "packWaste": 6,
+  "_about": "Arrowhead Serif (from Raslin777/Cluster-Github-Themes g12-arrowhead-serif): silver arrows with meshed band, serif speed numerals, gold progress bars for speed, rpm, fuel and coolant, plus odometer, trip, range, clock and outside temperature.",
+  "widgets": [
+    {
+      "id": "art_left",
+      "type": "picture",
+      "class": "content",
+      "z": 0,
+      "x": 0,
+      "y": 0,
+      "w": 476,
+      "h": 720,
+      "asset": "images/arrowhead/art-left.png",
+      "own": true
+    },
+    {
+      "id": "art_right",
+      "type": "picture",
+      "class": "content",
+      "z": 0,
+      "x": 1444,
+      "y": 0,
+      "w": 476,
+      "h": 720,
+      "asset": "images/arrowhead/art-right.png",
+      "own": true
+    },
+    {
+      "id": "arrowhead",
+      "type": "arrowhead",
+      "class": "content",
+      "z": 2,
+      "x": 0,
+      "y": 0,
+      "w": 1920,
+      "h": 720,
+      "bars": [
+        [216.64, 466.48, 419.46, 7],
+        [151.40, 239.84, 105.37, 7],
+        [237.22, 106.51, 211.75, 7],
+        [1703.36, 466.48, 419.46, 7],
+        [1739.95, 195.32, 211.24, 7],
+        [1654.13, 61.99, 105.88, 7],
+        [68.33, 547.15, 219.10, 6],
+        [1851.67, 547.15, 219.10, 6]
+      ],
+      "angles": [-116.4747, -57.2318, -57.2318, -63.5253, -122.7682, -122.7682, -117.1562, -62.8438],
+      "red": [0, 0, 0, 0, 0, 1, 0, 1]
+    },
+    {
+      "id": "speed_digits",
+      "type": "picture",
+      "class": "content",
+      "z": 5,
+      "x": 484,
+      "y": 338,
+      "w": 168,
+      "h": 114,
+      "digits": "speed",
+      "own": true
+    },
+    {
+      "id": "speed_unit",
+      "type": "text",
+      "z": 5,
+      "x": 660,
+      "y": 400,
+      "w": 80,
+      "h": 28,
+      "text": "{{u:speedLc}}",
+      "font": "w_label",
+      "color": "fg",
+      "align": "left"
+    },
+    {
+      "id": "odometer",
+      "type": "text",
+      "z": 5,
+      "x": 1282,
+      "y": 483,
+      "w": 162,
+      "h": 31,
+      "text": "{{odometer}}",
+      "font": "w_val",
+      "color": "fg",
+      "align": "right"
+    },
+    {
+      "id": "odometer_u",
+      "type": "text",
+      "z": 5,
+      "x": 1450,
+      "y": 490,
+      "w": 46,
+      "h": 28,
+      "text": "{{u:distLc}}",
+      "font": "w_label",
+      "color": "dim",
+      "align": "left"
+    },
+    {
+      "id": "trip",
+      "type": "text",
+      "z": 5,
+      "x": 1282,
+      "y": 522,
+      "w": 162,
+      "h": 31,
+      "text": "{{tripDist}}",
+      "font": "w_val",
+      "color": "fg",
+      "align": "right"
+    },
+    {
+      "id": "trip_u",
+      "type": "text",
+      "z": 5,
+      "x": 1450,
+      "y": 529,
+      "w": 46,
+      "h": 28,
+      "text": "{{u:distLc}}",
+      "font": "w_label",
+      "color": "dim",
+      "align": "left"
+    }
+  ]
+}

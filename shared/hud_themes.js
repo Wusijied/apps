@@ -301,6 +301,17 @@ const THEMES = {
         deco: 0,
         greeting: '',
     },
+    // Arrowhead (layout arrowhead.json, from Raslin777/Cluster-Github-Themes g12-arrowhead-serif)
+    arrowhead: {
+        name: 'Arrowhead',
+        fg: [244, 243, 239, 255], dim: [154, 158, 166, 255], track: [29, 27, 24, 255], arc: [255, 226, 160, 255],
+        glow: 0.15, stripe: false,
+        bar: { low: [185, 119, 47], mid: [255, 226, 160], high: [255, 244, 214], midAt: 'shift' },
+        rev: { from: [255, 226, 160], to: [255, 244, 214] },
+        bg: [0, 0, 0, 255], panel: [21, 23, 27, 255], line: [154, 158, 166, 255], head: [244, 243, 239, 255],
+        ink: [244, 243, 239, 255], accent: [255, 226, 160, 255], well: [0, 0, 0, 255],
+        hot: [255, 59, 48, 255],
+    },
     // Runway (layout runway.json): twin perspective rev bars, white and red, with power and torque rings.
     runway: {
         name: 'Runway',

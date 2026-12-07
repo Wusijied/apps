@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Vector (with a music panel), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles), Ribbon (with holiday editions) or Runway (twin rev bars in perspective), with shift lights, boost, temps, tyres, a G-meter and a 0-60 timer",
-  "version": "0.19.36",
+  "description": "Redraws the instrument cluster with Arrowhead, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.37",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -185,6 +185,10 @@
           "Ribbon"
         ],
         [
+          "arrowhead",
+          "Arrowhead"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -303,6 +307,10 @@
           "Ribbon"
         ],
         [
+          "arrowhead",
+          "Arrowhead"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -407,6 +415,10 @@
           "Ribbon"
         ],
         [
+          "arrowhead",
+          "Arrowhead"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -509,6 +521,10 @@
         [
           "ribbon",
           "Ribbon"
+        ],
+        [
+          "arrowhead",
+          "Arrowhead"
         ],
         [
           "runway",
@@ -619,6 +635,10 @@
           "Ribbon"
         ],
         [
+          "arrowhead",
+          "Arrowhead"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -725,6 +745,10 @@
         [
           "ribbon",
           "Ribbon"
+        ],
+        [
+          "arrowhead",
+          "Arrowhead"
         ],
         [
           "runway",

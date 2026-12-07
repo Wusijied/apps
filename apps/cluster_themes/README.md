@@ -133,6 +133,12 @@ Two perspective rev bars lean apart like a runway seen from the cockpit, with wh
 
 <p align="center"><img src="../../docs/images/cluster-runway.png" width="900" alt="Runway theme"></p>
 
+### Arrowhead
+
+Two silver arrow-shaped rails with a meshed band frame the display, with serif speed numerals and gold progress bars for speed, revs (red past the redline), fuel and coolant, plus odometer, trip, range, clock and outside temperature.
+
+<p align="center"><img src="../../docs/images/cluster-arrowhead.png" width="900" alt="Arrowhead theme"></p>
+
 ### Apex
 
 A mid-engine supercar-style needle dash with a round rev counter, red glow, configurable left gauges and a G-meter.

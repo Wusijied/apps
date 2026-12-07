@@ -274,6 +274,7 @@ const hudHoliday = require('./hud_holiday');
 const DemoShow = require('./demo_script');
 const Garland = require('./garland');               // the holiday light string (widget type "garland")
 const CoverArt = require('./cover_art');
+const hudData = require('./hud_data');
 const DEMO_AMBER = [255, 176, 40];      // the DEMO tag's colour
 const CAL_LAYOUTS = { grid: true, wincal: true, mapcal: true };
 // sharing the HUD with other kit apps (Redline, issue #4): kit/runtime/hud_claim.js, from cauliflowermossgrape's kit
@@ -308,7 +309,7 @@ const TUNE_STALE_MS = 6000, TUNE_RAIL_MAX = 35;   // legacy Vetro tokens; the up
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, garland: true, nav: true };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -573,6 +574,7 @@ class HudApp {
         this.activeName = null;          // the layout shown now ('off' = nothing)
         this.pixelBytes = 0;             // what the layout's image layers and glyph atlases cost of cluster-render's pixel memory
         this.atlases = new Map();        // "<conn>:<font>" -> { ref, c, ci, cols, rows, cellW, cellH, chars, bytes }: R8 assets, kept across rebuilds
+        this.pictureCache = new Map();
         this.targetState = null;         // { state, holder, reason } of our target
         this.rpmF = null; this.rpmShown = null; this.lastTickT = 0;
         this.themeName = null;
@@ -685,6 +687,7 @@ class HudApp {
             if (sn) ids.push(sn.id);
         }));
         shown.forEach((w) => {
+            if (w.type === 'arrowhead') ids.push('fuel');
             if (w.type === 'cdash') this._barsOf(w).forEach((b) => { if (b && b.pick && (!b.toggle || this._toggleOn(b.toggle))) ids.push(b.signal); });
             if (w.type === 'gdash' || w.type === 'adash') (w.arcs || []).forEach((b) => { const pick = this._pickOf(b); if (pick && pick.signal) ids.push(pick.signal); });
         });
@@ -1627,6 +1630,35 @@ class HudApp {
 
     _barMax(w) { return Math.ceil(this.setting('redline') / 1000) * 1000 + ((w && w.over) || 0); }
 
+    _arrowheadSpeed() {
+        const kmh = this._raw('speed');
+        if (!isNum(kmh)) return null;
+        return this.setting('units') === 'us' ? kmh * 0.621371 : kmh;
+    }
+
+    _loadPicture(asset, w, h) {
+        const key = asset + ':' + w + 'x' + h;
+        const cached = this.pictureCache.get(key);
+        if (cached) return cached;
+        if (this.pictureCache.has(key + ':loading')) return null;
+        const bytes = hudData.buffer(asset);
+        if (!bytes) {
+            this.pictureCache.set(key + ':loading', true);
+            this.log.warn('picture: missing ' + asset);
+            return null;
+        }
+        this.pictureCache.set(key + ':loading', true);
+        CoverArt.decodeImage(bytes).then((decoded) => {
+            const pixels = CoverArt.thumbnail(decoded, w, h, 0);
+            this.pictureCache.set(key, pixels);
+            this.pictureCache.delete(key + ':loading');
+        }).catch((e) => {
+            this.pictureCache.delete(key + ':loading');
+            this.log.warn('picture: cannot decode ' + asset + ' (' + e.message + ')');
+        });
+        return null;
+    }
+
 
     /** 0..1 of the bar for a readout slot (for Runway's rings and segmented bars). */
     _slotFrac(id) {
@@ -1929,6 +1961,15 @@ class HudApp {
                 if (!isNum(v)) return '--';
                 const n = Math.round(usT ? v * 9 / 5 + 32 : v);
                 return (n > 0 ? '+' : '') + n;
+            }
+            case 'odometer': {
+                const base = us ? 29958 : 48221;
+                const trip = isNum(this.tripKm) ? (us ? this.tripKm * 0.621371 : this.tripKm) : 0;
+                return String(Math.round(base + trip));
+            }
+            case 'tripDist': {
+                const trip = isNum(this.tripKm) ? (us ? this.tripKm * 0.621371 : this.tripKm) : 0;
+                return fix(trip, 1);
             }
             case 'u:torque': return us ? 'lb-ft' : 'Nm';
             case 'u:powerLc': return this._us('power') ? 'hp' : 'kW';
@@ -2879,6 +2920,37 @@ class HudApp {
         } else if (w.type === 'swatch') {
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_n', [w.steps || 11]);
+        } else if (w.type === 'arrowhead') {
+            const bars = [];
+            (w.bars || []).slice(0, 8).forEach((b) => bars.push(b[0] - w.x, b[1] - w.y, b[2], b[3]));
+            while (bars.length < 32) bars.push(0);
+            const c0 = [
+                0.725, 0.467, 0.184, 0,
+                1.0,   0.886, 0.627, 0,
+                1.0,   0.886, 0.627, 0,
+                0.725, 0.467, 0.184, 0,
+                1.0,   0.886, 0.627, 0,
+                1.0,   0.886, 0.627, 1,
+                1.0,   0.886, 0.627, 2,
+                1.0,   0.886, 0.627, 1,
+            ];
+            const c1 = [
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.957, 0.839, 0,
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.886, 0.627, 0,
+                1.0, 0.886, 0.627, 0,
+            ];
+            const p0 = [];
+            for (let i = 0; i < 8; i++) p0.push((w.angles[i] || 0) * Math.PI / 180, 0, 0, 0);
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_b', bars, { type: 'vec4' });
+            c.uniform(ref, 'u_p', p0, { type: 'vec4' });
+            c.uniform(ref, 'u_c0', c0, { type: 'vec4' });
+            c.uniform(ref, 'u_c1', c1, { type: 'vec4' });
         } else if (w.type === 'swatchimg') this._blit(x, null, calibration.swatchImage(w.w, w.h, w.steps || 11));
         else if (w.type === 'boxes') {
             // the box list goes up as two vec4 arrays (x, y, w, h and headH, border, radius, headKind), 12 slots
@@ -3124,7 +3196,72 @@ class HudApp {
 
     _update(x, now, force) {
         const w = x.w;
-        if (w.type === 'mediaart') {
+        if (w.type === 'arrowhead') {
+            const kmh = this._raw('speed');
+            const mph = isNum(kmh) ? kmh * 0.621371 : 0;
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const fuel = this._raw('fuel');
+            let coolant = this._raw('coolant');
+            if (isNum(coolant) && this._us('temp')) coolant = coolant * 9 / 5 + 32;
+            const frac = (v, min, max) => (isNum(v) ? Math.round(Math.min(1, Math.max(0, (v - min) / (max - min))) * 400) / 400 : 0);
+            const vals = [
+                frac(mph, 0, 80.6),
+                frac(mph, 79.4, 100),
+                frac(mph, 100, 160),
+                frac(rpm, 0, 4030.23),
+                frac(rpm, 3970.6, 6000),
+                frac(rpm, 6000, 8000),
+                frac(fuel, 0, 1),
+                frac(coolant, this._us('temp') ? 120 : 48.89, this._us('temp') ? 260 : 126.67),
+            ];
+            const redline = this.setting('redline');
+            const revRed = isNum(redline) ? Math.min(1, Math.max(0, (redline - 6000) / 2000)) : 0.25;
+            const key = vals.join('|') + '|' + revRed;
+            if (!force && key === x.last) return;
+            x.last = key;
+            const zones = [
+                [0, 0], [0, 0], [0, 0],
+                [0, 0], [0, 0], [revRed, 1],
+                [0, 0.12],
+                [0.857, 1],
+            ];
+            const p = [];
+            for (let i = 0; i < 8; i++) {
+                p.push((w.angles[i] || 0) * Math.PI / 180, vals[i], zones[i][0], zones[i][1]);
+            }
+            x.c.uniform(x.ref, 'u_p', p, { type: 'vec4' });
+        } else if (w.type === 'picture') {
+            if (w.digits === 'speed') {
+                const v = this._arrowheadSpeed();
+                const n = isNum(v) ? Math.max(0, Math.min(999, Math.round(v))) : null;
+                const key = n === null ? 'none' : String(n);
+                if (!force && key === x.last) return;
+                if (n === null) { x.last = key; this._blitDiff(x, Buffer.alloc(w.w * w.h * 4, 0)); return; }
+                const hAsset = n >= 200 ? 'images/arrowhead/speed-t' + Math.floor(n / 100) + '.png' : n >= 100 ? 'images/arrowhead/speed-h1.png' : null;
+                const tAsset = n >= 10 ? 'images/arrowhead/speed-t' + Math.floor((n % 100) / 10) + '.png' : null;
+                const oAsset = 'images/arrowhead/speed-o' + (n % 10) + '.png';
+                const dw = Math.floor(w.w / 3), dh = w.h;
+                const hPx = hAsset ? this._loadPicture(hAsset, dw, dh) : null;
+                const tPx = tAsset ? this._loadPicture(tAsset, dw, dh) : null;
+                const oPx = this._loadPicture(oAsset, dw, dh);
+                if ((hAsset && !hPx) || (tAsset && !tPx) || !oPx) return;
+                x.last = key;
+                const out = Buffer.alloc(w.w * w.h * 4, 0);
+                const blitAt = (src, ox) => {
+                    for (let yy = 0; yy < dh; yy++) src.copy(out, (yy * w.w + ox) * 4, yy * dw * 4, (yy + 1) * dw * 4);
+                };
+                if (hPx) blitAt(hPx, 0);
+                if (tPx) blitAt(tPx, dw);
+                blitAt(oPx, dw * 2);
+                this._blitDiff(x, out);
+                return;
+            }
+            if (!force && x.last === w.asset) return;
+            const pixels = w.asset ? this._loadPicture(w.asset, w.w, w.h) : null;
+            if (!pixels) return;
+            x.last = w.asset;
+            this._blitDiff(x, pixels);
+        } else if (w.type === 'mediaart') {
             const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
             if (!force && x.last === key) return;
             x.last = key;

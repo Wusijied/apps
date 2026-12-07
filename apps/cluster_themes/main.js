@@ -38,7 +38,7 @@ mgu.run({
         if (!hud) return;
         new Page(ctx, hud, {
             title: ctx.spec.title, what: 'cluster',
-            look: { name: 'Themes', style: 'hero', tags: { gt3: 'race dash', m: 'M8 style', mview: 'M3 / M5 look', vector: 'music panel', sport: 'Live Cockpit', minimal: 'just the speed', track: 'tyres + temps', drag: '0-60 timer', rally: 'rev arc · G-meter', retro80s: '80s digital', cruise: 'calm · trip', dyno: 'safety tiles', ribbon: 'calm · holidays', runway: 'twin rev bars', apex: 'needle dash · G-meter', veloce: 'arc · hex', circuit: 'three dials · red band', aero: 'rev rail · navy', vetro: 'dial under glass · floor', hexa: 'glass arc · hex floor', giallo: 'hooded dial · two pods', rosso: 'gear dial · red carbon', viaggio: 'map dash' } },
+            look: { name: 'Themes', style: 'hero', tags: { gt3: 'race dash', m: 'M8 style', mview: 'M3 / M5 look', vector: 'music panel', sport: 'Live Cockpit', minimal: 'just the speed', track: 'tyres + temps', drag: '0-60 timer', rally: 'rev arc · G-meter', retro80s: '80s digital', cruise: 'calm · trip', dyno: 'safety tiles', ribbon: 'calm · holidays', runway: 'twin rev bars', arrowhead: 'silver arrows · gold bars', apex: 'needle dash · G-meter', veloce: 'arc · hex', circuit: 'three dials · red band', aero: 'rev rail · navy', vetro: 'dial under glass · floor', hexa: 'glass arc · hex floor', giallo: 'hooded dial · two pods', rosso: 'gear dial · red carbon', viaggio: 'map dash' } },
             tabs: ['look', 'readouts', 'badge', 'map', 'alerts', 'gmeter', 'settings'],
             settingThemes: {
                 leftTop: ['apex', 'circuit', 'aero'], leftBottom: ['apex', 'circuit', 'aero'],
