@@ -51,6 +51,20 @@ const THEMES = {
         bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [205, 208, 214, 255], head: [226, 228, 232, 255],
         ink: [12, 12, 14, 255], accent: [255, 196, 0, 255], well: [0, 0, 0, 255], wellLine: [70, 74, 80, 255],
     },
+    // Classic M3 F8X (layout mclassic.json, from IMG_7922): black backdrop, two white dials with black tick rings and
+    // red needles, an M tricolour badge, a car, a G-force bar and temperature readouts. Extra roles: mred (needles /
+    // M stripe), mblue / mnavy (the M stripe's other bands), face (the dial numerals' ink), pill (the range strip).
+    mclassic: {
+        name: 'M Classic',
+        fg: [245, 246, 248, 255], dim: [150, 156, 166, 255], track: [70, 74, 82, 255], arc: [216, 31, 42, 255],
+        glow: 0, stripe: false,
+        bar: { low: [216, 31, 42], mid: [216, 31, 42], high: [255, 42, 42], midAt: 'shift' },
+        rev: { from: [216, 31, 42], to: [216, 31, 42] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [196, 200, 208, 255], head: [230, 232, 236, 255],
+        ink: [12, 12, 14, 255], accent: [216, 31, 42, 255], well: [0, 0, 0, 255], faint: [96, 102, 112, 255],
+        face: [26, 28, 32, 255], mred: [216, 31, 42, 255], mblue: [59, 120, 216, 255], mnavy: [21, 58, 140, 255],
+        pill: [10, 95, 180, 255],
+    },
     // Sport (layout sport.json): BMW's Live Cockpit Sport view, blue speed and red revs round the map.
     // Extra roles: sblue / spink (the speed and rpm scale numbers), sred (the rpm caption).
     sportdash: {

@@ -4212,4 +4212,183 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, arrowhead: ARROWHEAD, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH };
+const MCLASSIC = `// Classic M3 (F8X) theme in one cluster-render "effect" layer (GLSL ES 1.00), tracing the photo in IMG_7922:
+// black everywhere (opaque), two white dials with the M3's alternating black/white outer tick ring, fine inner
+// ticks, a red zone on the rev dial and red needles; the numbers, M3 badge, car, G-force and readouts are text /
+// icon widgets on top. v_uv (0,0) is the top-left; angles are clockwise from 12 o'clock.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_left;     // left (speed) dial: centre x, y, radius, -
+uniform vec4 u_right;    // right (rev) dial: centre x, y, radius, -
+uniform float u_speed;   // 0..1 of the speed scale
+uniform float u_rpm;     // 0..1 of 8000 rpm
+uniform vec4 u_cfg;      // speed major ticks, rev major ticks, red from (0..1), orange width (0..1)
+uniform float u_night;   // 1: dim the whites to 60 %
+uniform vec4 u_fuelGauge;  // left fuel arc: centre x, base y, half width, dip
+uniform vec4 u_tempGauge;  // right coolant arc: centre x, base y, half width, dip
+uniform vec2 u_gaugeVals;  // fuel level 0..1, coolant 0..1 (50..130 C)
+
+const float PI = 3.14159265359;
+const vec3 RED = vec3(0.847, 0.122, 0.165);
+const vec3 INK = vec3(0.07, 0.075, 0.085);
+const vec3 FACEHI = vec3(0.985, 0.988, 0.992);
+const vec3 FACELO = vec3(0.80, 0.82, 0.855);
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
+float ring(float r, float a, float b) { return cov(a - r) * cov(r - b); }
+float ang(vec2 d) { return degrees(atan(d.x, -d.y)); }      // clockwise from 12, -180..180
+float rel(float a) { return mod(a + 135.0, 360.0); }        // 0 at lower-left, 270 at lower-right
+
+// speed dial's non-linear major-tick fractions (20..360), matching the number labels
+float spdTickFrac(int i) {
+    if (i == 0) return 0.08;
+    if (i == 1) return 0.15;
+    if (i == 2) return 0.22;
+    if (i == 3) return 0.29;
+    if (i == 4) return 0.36;
+    if (i == 5) return 0.43;
+    if (i == 6) return 0.52;
+    if (i == 7) return 0.60;
+    if (i == 8) return 0.68;
+    if (i == 9) return 0.76;
+    if (i == 10) return 0.84;
+    if (i == 11) return 0.92;
+    return 1.0;
+}
+
+vec3 dial(vec3 c, vec2 p, vec4 L, float value, float majors, float redFrom, float orange, float night, float kind) {
+    vec2 d = p - L.xy;
+    float R = L.z, r = length(d);
+    if (r > R + 3.0) return c;
+    float a = ang(d), rr = rel(a), f = clamp(rr / 270.0, 0.0, 1.0);
+    float on = step(0.0, rr) * step(rr, 270.0);
+    // outer rim: speed = fine alternating black/white cells; rev = coarse segmented blocks
+    // with an orange (6-7k) / red (7-8k) zone colouring the blocks themselves
+    if (kind > 0.5) {
+        float blk = floor(rr / 9.0);                 // 30 coarse blocks over 270 deg
+        float bf = (blk + 0.5) / 30.0;
+        vec3 bc = vec3(0.035);
+        if (bf >= 0.875) bc = vec3(0.82, 0.12, 0.16);
+        else if (bf >= 0.75) bc = vec3(0.96, 0.60, 0.12);
+        float gap = step(2.0, mod(rr, 9.0));         // 7px block, 2px gap
+        c = put(c, bc, ring(r, R - 15.0, R - 1.0) * on * gap);
+        c = put(c, vec3(0.94) * mix(1.0, 0.6, night), ring(r, R - 1.5, R) * on * gap);
+    } else {
+        float seg = floor((a < 0.0 ? a + 360.0 : a) / 5.0);
+        vec3 rc = mix(vec3(0.95), vec3(0.05), mod(seg, 2.0));
+        if (night > 0.5) rc *= 0.6;
+        c = put(c, rc, ring(r, R - 16.0, R - 1.0) * on);
+        c = put(c, vec3(0.22, 0.23, 0.25), ring(r, R - 18.0, R - 16.0) * on);
+    }
+    // white face with a soft vertical shade
+    float faceR = R - 26.0;
+    vec3 face = mix(FACEHI, FACELO, clamp(d.y / faceR * 0.5 + 0.5, 0.0, 1.0));
+    if (night > 0.5) face *= 0.62;
+    c = put(c, face, cov(r - faceR));
+    c = put(c, vec3(0.62, 0.64, 0.68) * mix(1.0, 0.6, night), ring(r, faceR - 2.5, faceR - 0.5) * on * 0.7);
+    // redline / orange zone on the rev dial (redFrom < 1.5 means this dial has one)
+    if (redFrom < 1.5) {
+        float zr = ring(r, faceR - 9.0, faceR - 3.0) * on;
+        c = put(c, RED, zr * step(redFrom, f));
+        c = put(c, vec3(1.0, 0.56, 0.12), zr * step(redFrom - orange, f) * step(f, redFrom));
+    }
+    vec3 tc = (redFrom < 1.5 && f >= redFrom) ? RED : (night > 0.5 ? vec3(0.86) : INK);
+    vec3 dim = tc * 0.62;
+    if (kind > 0.5) {
+        // major ticks evenly at i/8
+        float idx = floor(f * 8.0 + 0.5);
+        float ta = -135.0 + 270.0 * idx / 8.0;
+        vec2 u = vec2(sin(radians(ta)), -cos(radians(ta)));
+        float tt = dot(d, u), ts = abs(d.x * u.y - d.y * u.x);
+        float m = (idx >= 0.0 && idx <= 8.0) ? cov(ts - 3.2) * step(faceR - 34.0, tt) * step(tt, faceR - 7.0) : 0.0;
+        c = put(c, tc, m * on);
+        float mi = floor(f * 40.0 + 0.5);
+        float mta = -135.0 + 270.0 * mi / 40.0;
+        vec2 mu = vec2(sin(radians(mta)), -cos(radians(mta)));
+        float mt = dot(d, mu), ms = abs(d.x * mu.y - d.y * mu.x);
+        c = put(c, dim, cov(ms - 1.2) * step(faceR - 18.0, mt) * step(mt, faceR - 7.0) * on * step(0.5, mod(mi, 5.0)));
+    } else {
+        // 13 non-linear major ticks, aligned with the number labels
+        for (int i = 0; i < 13; i++) {
+            float ta = -135.0 + 270.0 * spdTickFrac(i);
+            vec2 u = vec2(sin(radians(ta)), -cos(radians(ta)));
+            float tt = dot(d, u), ts = abs(d.x * u.y - d.y * u.x);
+            c = put(c, tc, cov(ts - 3.2) * step(faceR - 34.0, tt) * step(tt, faceR - 7.0) * on);
+        }
+        // 54 fine minor ticks across the whole sweep
+        float mi = floor(f * 54.0 + 0.5);
+        float mta = -135.0 + 270.0 * mi / 54.0;
+        vec2 mu = vec2(sin(radians(mta)), -cos(radians(mta)));
+        float mt = dot(d, mu), ms = abs(d.x * mu.y - d.y * mu.x);
+        c = put(c, dim, cov(ms - 1.2) * step(faceR - 18.0, mt) * step(mt, faceR - 7.0) * on);
+    }
+    // the red needle (value is already the 0..1 angular fraction)
+    float na = -135.0 + 270.0 * value;
+    vec2 nu = vec2(sin(radians(na)), -cos(radians(na))), nn = vec2(-nu.y, nu.x);
+    float nt = dot(d, nu), ns = abs(dot(d, nn));
+    float tip = faceR - 9.0, tail = 26.0;
+    float hw = mix(6.0, 1.4, clamp((nt + tail) / (tip + tail), 0.0, 1.0));
+    c *= 1.0 - 0.35 * cov(ns - (hw + 3.0)) * step(-tail, nt) * step(nt, tip);
+    c = put(c, RED, cov(ns - hw) * step(-tail, nt) * step(nt, tip));
+    // hub
+    c = put(c, vec3(0.04), cov(r - 19.0));
+    c = put(c, vec3(0.36, 0.37, 0.40), ring(r, 19.0, 21.0));
+    return c;
+}
+
+// A shallow "bowl" sub-gauge sunk into the dial's lower rim (fuel / coolant).
+// G = (centre x, base y, half width, dip); value 0..1 picks the needle position.
+// kind: 0 = fuel (red E end), 1 = coolant (blue C end / red H end).
+vec3 subGauge(vec3 c, vec2 p, vec4 G, float value, float kind) {
+    float dx = p.x - G.x;
+    if (abs(dx) > G.z + 20.0) return c;
+    float t = clamp(dx / G.z, -1.0, 1.0);           // -1 (left) .. 1 (right)
+    float ay = G.y + G.w * (1.0 - t * t);            // parabola bowl, lowest at centre
+    float dy = p.y - ay;
+    vec3 ink = vec3(0.78, 0.80, 0.84);
+    // arc line (4 px)
+    float arc = cov(abs(dy) - 2.0) * step(abs(dx), G.z + 1.0);
+    vec3 arcCol = ink;
+    if (kind < 0.5) {
+        arcCol = mix(RED, ink, smoothstep(0.70, 1.0, t));   // red near E (left)
+    } else {
+        arcCol = mix(vec3(0.18, 0.50, 0.86), ink, smoothstep(-1.0, -0.55, t));
+        arcCol = mix(arcCol, vec3(0.90, 0.36, 0.12), smoothstep(0.55, 1.0, t));
+    }
+    c = put(c, arcCol, arc);
+    // ticks below the arc (9)
+    float ti = floor((t + 1.0) * 4.0 + 0.5);
+    if (ti >= 0.0 && ti <= 8.0) {
+        float tu = -1.0 + ti * 0.25;
+        float tx = G.x + tu * G.z, ty = G.y + G.w * (1.0 - tu * tu);
+        float tick = cov(abs(p.x - tx) - 1.2) * step(ty + 4.0, p.y) * step(p.y, ty + 14.0);
+        c = put(c, ink * 0.85, tick);
+    }
+    // needle: along the arc to the value point, then a short spoke up-left
+    float vu = -1.0 + 2.0 * clamp(value, 0.0, 1.0);
+    float vx = G.x + vu * G.z, vy = G.y + G.w * (1.0 - vu * vu);
+    float nd = abs(dx - (vx - G.x)) + max(0.0, ay - p.y);  // approximate distance to an up-left spoke
+    float needle = cov(nd - 2.5) * step(p.y, ay + 1.0) * step(ay - 20.0, p.y);
+    c = put(c, RED, needle);
+    return c;
+}
+
+void main() {
+    vec2 p = v_uv * u_size;
+    vec3 c = vec3(0.0);
+    c += vec3(0.05, 0.055, 0.06) * (1.0 - smoothstep(0.0, 150.0, p.y)) * 0.35;   // hood reflection
+    c = dial(c, p, u_left, u_speed, u_cfg.x, 2.0, 0.0, u_night, 0.0);
+    c = dial(c, p, u_right, u_rpm, u_cfg.y, u_cfg.z, u_cfg.w, u_night, 1.0);
+    c = subGauge(c, p, u_fuelGauge, u_gaugeVals.x, 0.0);
+    c = subGauge(c, p, u_tempGauge, u_gaugeVals.y, 1.0);
+    gl_FragColor = vec4(c, 1.0);
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, arrowhead: ARROWHEAD, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC };

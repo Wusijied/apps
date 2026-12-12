@@ -2447,6 +2447,21 @@ class HudApp {
             c.uniform(ref, 'u_panel', pn ? [pn[0][0] - w.x, pn[0][1] - w.y, pn[1][0] - w.x, pn[1][1] - w.y] : [0, 0, 0, 1]);
             c.uniform(ref, 'u_panelB', pn ? [pn[2][0] - w.x, pn[2][1] - w.y, pn[3], 0] : [0, 2, 0, 0]);
             c.uniform(ref, 'u_oval', [isNum(w.holeOval) ? w.holeOval : 0]);
+        } else if (w.type === 'mclassic') {
+            // Classic M3 F8X: the whole backdrop in one layer. Dial geometry in target px; cfg = major ticks,
+            // redline start (0..1 of the rev scale) and orange width; scene shift/redline come from settings.
+            const L = w.left || [360, 330, 250], Rg = w.right || [1560, 330, 250], cfg = w.cfg || [17, 9, 0.8, 0.09];
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_left', [L[0] - w.x, L[1] - w.y, L[2], 0]);
+            c.uniform(ref, 'u_right', [Rg[0] - w.x, Rg[1] - w.y, Rg[2], 0]);
+            const [redFrom] = this._redMarks(MVIEW_RPM);
+            c.uniform(ref, 'u_cfg', [cfg[0], cfg[1], redFrom, cfg[3]]);
+            c.uniform(ref, 'u_night', [this.nightOn ? 1 : 0]);
+            // the two sub-gauges sunk into the dial rims (fuel / coolant)
+            const FG = w.fuelGauge || [360, 538, 96, 22], TG = w.tempGauge || [1560, 538, 96, 22];
+            c.uniform(ref, 'u_fuelGauge', [FG[0] - w.x, FG[1] - w.y, FG[2], FG[3]]);
+            c.uniform(ref, 'u_tempGauge', [TG[0] - w.x, TG[1] - w.y, TG[2], TG[3]]);
+            c.uniform(ref, 'u_gaugeVals', [0.6, 0.35]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -3733,6 +3748,39 @@ class HudApp {
             x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
+        } else if (w.type === 'mclassic') {
+            const us = this.setting('units') === 'us';
+            const sp = this._raw('speed'), rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const spdMax = (w.spdMax || {})[us ? 'us' : 'metric'] || 320;
+            const fuel = this._raw('fuel'), cool = this._raw('coolant');
+            const gv = [q(isNum(fuel) ? fuel : 0.6), q(isNum(cool) ? (cool - 50) / 80 : 0.35)];
+            // the speed dial's real scale is non-linear; map km/h to the needle's angular fraction
+            const SPD_PTS = [[20,0.08],[40,0.15],[60,0.22],[80,0.29],[100,0.36],[120,0.43],
+                [150,0.52],[180,0.60],[210,0.68],[240,0.76],[270,0.84],[300,0.92],[360,1.0]];
+            let spdFrac = 0;
+            if (isNum(sp)) {
+                const v = us ? sp * 0.621371 : sp;
+                if (v <= SPD_PTS[0][0]) spdFrac = SPD_PTS[0][1] * v / SPD_PTS[0][0];
+                else {
+                    for (let i = 0; i < SPD_PTS.length - 1; i++) {
+                        if (v <= SPD_PTS[i+1][0]) {
+                            const t = (v - SPD_PTS[i][0]) / (SPD_PTS[i+1][0] - SPD_PTS[i][0]);
+                            spdFrac = SPD_PTS[i][1] + t * (SPD_PTS[i+1][1] - SPD_PTS[i][1]);
+                            break;
+                        }
+                    }
+                    if (!spdFrac) spdFrac = 1;
+                }
+            }
+            const vals = [q(spdFrac), q(isNum(rpm) ? rpm / MVIEW_RPM : 0)];
+            const key = vals.join('|') + '|' + gv.join('|') + '|' + (this.nightOn ? 1 : 0);
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_speed', [vals[0]]);
+            x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
+            x.c.uniform(x.ref, 'u_night', [this.nightOn ? 1 : 0]);
+            x.c.uniform(x.ref, 'u_gaugeVals', gv);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

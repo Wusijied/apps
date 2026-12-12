@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with Arrowhead, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.37",
+  "description": "Redraws the instrument cluster with Arrowhead, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.39",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -145,6 +145,10 @@
           "M view"
         ],
         [
+          "mclassic",
+          "M Classic"
+        ],
+        [
           "vector",
           "Vector"
         ],
@@ -267,6 +271,10 @@
           "M view"
         ],
         [
+          "mclassic",
+          "M Classic"
+        ],
+        [
           "vector",
           "Vector"
         ],
@@ -375,6 +383,10 @@
           "M view"
         ],
         [
+          "mclassic",
+          "M Classic"
+        ],
+        [
           "vector",
           "Vector"
         ],
@@ -481,6 +493,10 @@
         [
           "mview",
           "M view"
+        ],
+        [
+          "mclassic",
+          "M Classic"
         ],
         [
           "vector",
@@ -595,6 +611,10 @@
           "M view"
         ],
         [
+          "mclassic",
+          "M Classic"
+        ],
+        [
           "vector",
           "Vector"
         ],
@@ -705,6 +725,10 @@
         [
           "mview",
           "M view"
+        ],
+        [
+          "mclassic",
+          "M Classic"
         ],
         [
           "vector",
@@ -818,11 +842,11 @@
       "options": [
         [
           "us",
-          "mph, \u00b0F, psi"
+          "mph, °F, psi"
         ],
         [
           "metric",
-          "km/h, \u00b0C, bar"
+          "km/h, °C, bar"
         ]
       ]
     },
@@ -838,11 +862,11 @@
         ],
         [
           "c",
-          "\u00b0C"
+          "°C"
         ],
         [
           "f",
-          "\u00b0F"
+          "°F"
         ]
       ]
     },
@@ -1240,7 +1264,7 @@
       "key": "warnOil",
       "label": "Oil temperature warning",
       "type": "number",
-      "unit": "\u00b0C",
+      "unit": "°C",
       "default": 130,
       "steps": [
         0,
@@ -1259,7 +1283,7 @@
       "key": "warnCoolant",
       "label": "Coolant temperature warning",
       "type": "number",
-      "unit": "\u00b0C",
+      "unit": "°C",
       "default": 115,
       "steps": [
         0,
@@ -1684,7 +1708,7 @@
       "key": "warnIntake",
       "label": "Intake temperature warning",
       "type": "number",
-      "unit": "\u00b0C",
+      "unit": "°C",
       "default": 0,
       "steps": [
         0,

@@ -30,6 +30,7 @@ const TYPES = {
     mdash: [],
     sdash: ['geo', 'k', 'band', 'ticks', 'fuelSeg', 'oilSeg', 'strip', 'topEnd'],
     mview: ['path', 'scale', 'dial', 'dialAng', 'line'],
+    mclassic: [],
     vdash: ['tach', 'segs'],
     cdash: ['tach'],
     ldash: ['arc'],
