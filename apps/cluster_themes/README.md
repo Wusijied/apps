@@ -141,11 +141,11 @@ Two perspective rev bars lean apart like a runway seen from the cockpit, with wh
 
 <p align="center"><img src="../../docs/images/cluster-runway.png" width="900" alt="Runway theme"></p>
 
-### Arrowhead
+### ID8 Sport
 
-Two silver arrow-shaped rails with a meshed band frame the display, with serif speed numerals and gold progress bars for speed, revs (red past the redline), fuel and coolant, plus odometer, trip, range, clock and outside temperature.
+Neskuchno's ID8 SPORT look (ported 1:1): a six-sided deep-blue plate with light-blue edges, cut by gaps that lean with the red slanted rev bar that lights up to the rpm. The four wheels seen from above, the drive-mode box, a slanted coolant / fuel segment gauge pair, the gear and speed sit on the plate; the power and torque bars are on the right. The BC button turns the trip / now-playing / tyres widget.
 
-<p align="center"><img src="../../docs/images/cluster-arrowhead.png" width="900" alt="Arrowhead theme"></p>
+<p align="center"><img src="../../docs/images/cluster-id8sport.png" width="900" alt="ID8 Sport theme"></p>
 
 ### Apex
 

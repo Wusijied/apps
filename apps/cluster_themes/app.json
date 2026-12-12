@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with Arrowhead, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.19.44",
+  "description": "Redraws the instrument cluster with ID8 Sport, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
+  "version": "0.19.45",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -195,8 +195,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",
@@ -321,8 +321,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",
@@ -433,8 +433,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",
@@ -545,8 +545,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",
@@ -661,8 +661,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",
@@ -777,8 +777,8 @@
           "Ribbon"
         ],
         [
-          "arrowhead",
-          "Arrowhead"
+          "id8sport",
+          "ID8 Sport"
         ],
         [
           "runway",

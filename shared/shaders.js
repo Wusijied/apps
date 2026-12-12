@@ -4168,50 +4168,6 @@ void main() {
 }
 `;
 
-const ARROWHEAD = `// Arrowhead theme: eight angled gold progress bars (3 speed, 3 rev, fuel, coolant) in one effect layer.
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-varying vec2 v_uv;
-uniform vec2 u_size;
-uniform vec4 u_b[8];   // cx, cy, length, thickness (panel px)
-uniform vec4 u_p[8];   // radians(angle), value 0..1, zoneFrom 0..1, zoneTo 0..1
-uniform vec4 u_c0[8];  // start RGB, zoneColor (0 = none, 1 = danger red, 2 = warning amber)
-uniform vec4 u_c1[8];  // end RGB, 0
-
-float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
-
-void main() {
-    vec2 p = v_uv * u_size;
-    vec3 c = vec3(0.0);
-    float alpha = 0.0;
-    for (int i = 0; i < 8; i++) {
-        vec4 b = u_b[i];
-        vec4 pr = u_p[i];
-        if (b.z <= 0.0 || pr.y <= 0.001) continue;
-        vec2 q = p - b.xy;
-        float ca = cos(pr.x), sa = sin(pr.x);
-        vec2 l = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
-        float x = l.x / b.z + 0.5;
-        float ax = cov(abs(l.x) - b.z * 0.5);
-        float ay = cov(abs(l.y) - b.w * 0.5);
-        float av = cov((x - pr.y) * b.z);
-        float a = ax * ay * av;
-        if (a > 0.001) {
-            vec3 col = mix(u_c0[i].rgb, u_c1[i].rgb, clamp(x, 0.0, 1.0));
-            if (u_c0[i].w > 0.5 && x >= pr.z && x <= pr.w) {
-                col = u_c0[i].w > 1.5 ? vec3(1.0, 0.604, 0.122) : vec3(1.0, 0.231, 0.188);
-            }
-            c = mix(c, col, a);
-            alpha = max(alpha, a);
-        }
-    }
-    gl_FragColor = vec4(c, alpha);
-}
-`;
-
 const MCLASSIC = `// Neskuchno M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look (shaders/bg.glsl wings+road,
 // mside.glsl, mgauge.glsl, shift.glsl rail). One whole-panel "effect" layer (GLSL ES 1.00): panel px 1920x720,
 // v_uv (0,0) top-left, so p = v_uv * u_size is the panel px. Geometry is the source look's fitted constants,
@@ -4411,4 +4367,126 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, arrowhead: ARROWHEAD, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC };
+const ID8SPORT = `// Neskuchno ID8 SPORT (the look ID8M), ported 1:1 from sargsyanvlad/neskuchno's isport.glsl
+// (the six-sided plate, the car, the drive-mode box), isrev.glsl (the slanted rev bar, the coolant / fuel
+// segment gauges, the hairline and the power / torque bars) and car.glsl (the four wheels). One whole-panel
+// "effect" layer, GLSL ES 1.00: panel px 1920x720, v_uv (0,0) top-left, p = v_uv * u_size. Geometry is the
+// source look's fitted constants (IS / IS_PW, scaled 1.12 round [1228.9, 582]), the palette its ID8M colours,
+// both hard-coded; only the live values (rpm, limit, shift, coolant, fuel, power, torque, tyres-page flag,
+// drive-box width) come as uniforms. Straight-alpha output, premultiplied inside.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;      // 1920 x 720
+uniform vec4 u_st;        // rpm frac (-1 none), predicted limit frac, shift cue 0..1, -
+uniform vec4 u_gv;        // coolant fill (whole sevenths, -1 none), fuel fill (whole sevenths, -1 none), car alpha (tyres page), drive-box half width (0: none)
+uniform vec4 u_pw;        // power share (-1 none), torque share (-1 none), -, -
+
+const float PI = 3.14159265;
+const vec3 INK   = vec3(1.0);                       // #ffffff
+const vec3 RED   = vec3(1.0, 0.10196, 0.12157);     // accent #ff1a1f
+const vec3 BLU   = vec3(0.30980, 0.62353, 0.94118); // edge light blue (zoneA) #4f9ff0
+const vec3 PLATE = vec3(0.00784, 0.09412, 0.17647); // deep blue #02182d
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float sstep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void put(inout vec4 a, vec3 c, float k) { k = clamp(k, 0.0, 1.0); a = vec4(mix(a.rgb, c, k), a.a + k - a.a * k); }
+vec4 over(vec4 top, vec4 under) {
+    float a = top.a + under.a * (1.0 - top.a);
+    if (a <= 0.0) return vec4(0.0);
+    return vec4((top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / a, a);
+}
+vec4 finP(vec4 a) { return vec4(a.rgb / max(a.a, 0.0001), a.a); }
+float hp(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return (p.x - a.x) * d.y - (p.y - a.y) * d.x; }
+void carIcon(inout vec4 acc, vec2 q, float s, float a) {
+    q /= s;
+    put(acc, vec3(0.78, 0.8, 0.84), cov(sdBox(vec2(abs(q.x) - 37.0, abs(q.y - 1.55) - 43.45), vec2(6.5, 15.0), 6.5) * s) * a);
+}
+
+// ---- isport.glsl: the plate, the red stripe, the car and the drive-mode box ----
+vec4 plate(vec2 p) {
+    vec4 acc = vec4(0.0);
+    // IS.L / IS.R / top / bot / corners, scaled 1.12
+    const vec2 L = vec2(47.4120, 382.6400), R = vec2(1311.8920, 308.7200);
+    const float TOPY = 106.0, BOTY = 582.0, TL = 217.6520, BL = 224.3720, TR = 1193.1720, BR = 1158.4520;
+    const float G1 = 867.2520, G2 = 1289.4920, BANDT = 220.2400, BANDB = 389.3600, STRIPE = 717.1720;
+    const vec2 CAR = vec2(330.0, 334.48);
+    float k = 0.563, nk = inversesqrt(1.0 + k * k);
+    float dA = max(max(TOPY - p.y, p.y - BOTY), max(max(hp(p, L, vec2(TL, TOPY)), hp(p, vec2(TR, TOPY), R)),
+        max(hp(p, R, vec2(BR, BOTY)), hp(p, vec2(BL, BOTY), L))));
+    float inA = cov(dA), s = p.x + (p.y - TOPY) * k, g1 = (s - G1) * nk, g2 = (s - G2) * nk;
+    float og = cov(-min(abs(g1) - 4.5, abs(g2) - 3.0)), lf = step(g1, 0.0);
+    float band = step(BANDT, p.y) * step(p.y, BANDB) * step(0.0, g1) * step(g2, 0.0);
+    vec2 q = (p - CAR) / 1.12;
+    float r = length(q);
+    vec3 c = PLATE * mix(0.9 + 0.16 * sin(s * 1.4), 0.48 + 0.8 * exp(-r / 110.0), lf) * mix(1.08, 0.95, sstep(TOPY, BOTY, p.y));
+    put(acc, mix(c, vec3(0.004, 0.008, 0.018), band), inA * og * 0.97);
+    put(acc, RED * (0.7 + 0.3 * sin(s * 1.6)), sstep(51.5, 15.7, abs(s - STRIPE) * nk) * sstep(602.0, 121.0, p.y) * lf * inA * 0.6);
+    put(acc, BLU, cov(abs(dA + 1.0) - 0.8) * 0.85 + exp(-abs(dA) / 4.0) * 0.12);
+    put(acc, BLU, cov(min(abs(g1 - 5.2), abs(g2 - 3.6)) - 0.6) * inA * 0.75);
+    put(acc, BLU, cov(min(abs(p.y - BANDT), abs(p.y - BANDB)) - 0.7) * step(4.5, g1) * step(g2, -3.0) * inA * 0.8);
+    carIcon(acc, q - vec2(0.0, 7.83), 1.4, u_gv.z);
+    vec2 d = vec2(p.x - 116.0 + (p.y - 615.0) * k, p.y - 615.0);
+    float bx = sdBox(d, vec2(u_gv.w, 16.5), 5.0);
+    put(acc, INK * 0.85, (cov(abs(bx) - 0.7) + exp(-abs(bx) / 3.0) * 0.2) * step(1.0, u_gv.w));
+    return acc;
+}
+
+// ---- isrev.glsl: the rev bar, the hairline, the gauges and their icons ----
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+vec2 gauge(inout vec4 acc, vec2 p, float gx, float fill, float k, float hot) {
+    const float Gfoot = 608.8, Gtop = 432.7, GW = 22.0;
+    float h = Gfoot - Gtop, t = (Gfoot - p.y) / h, w = GW, u = p.x - gx - (Gfoot - p.y) * k;
+    float d = max(abs(u - w * 0.5) - w * 0.5, abs(t - 0.5) * h - h * 0.5), lit = step(t, fill);
+    put(acc, INK * (0.5 + 0.5 * step(w * 0.5, u)) * (0.4 + 0.6 * step(-0.5, fill)), cov(abs(d) - 0.7));
+    vec3 c = mix(vec3(0.12), INK * (0.55 + 0.45 * u / w), lit);
+    put(acc, mix(c, RED, step(hot, t) * lit), cov(d + 3.0) * step(2.5, fract(t * 7.0) * h / 7.0));
+    return (p - vec2(gx + 50.0 * k - 46.0, Gfoot - 50.0)) * 0.8;
+}
+vec4 revbar(vec2 p) {
+    vec4 acc = vec4(0.0);
+    vec3 R = RED, ink = INK;
+    float k = 0.563, nk = inversesqrt(1.0 + k * k);
+    // u is px right of the bar's outer line; s the scale's fraction at this height. Bar foot (1161,626), top y 123, scale 606..150, 8 steps
+    float u = p.x - 1161.0 - (626.0 - p.y) * k, H = 606.0 - 150.0, s = (606.0 - p.y) / H, rpm = u_st.x;
+    float inY = step(123.0, p.y) * step(p.y, 626.0), lit = step(0.0, rpm) * step(s, rpm), fx = step(24.0, u) * step(u, 156.0) * inY;
+    put(acc, R, exp(-abs(u) * nk / 7.0) * 0.45 * inY);
+    put(acc, R + vec3(0.0, 0.23, 0.17), cov(abs(u) * nk - 1.1) * inY);
+    put(acc, R * 0.8, cov(abs(u - 22.0) * nk - 0.6) * inY);
+    put(acc, R * (0.17 + 0.13 * sin(p.y * 1.5 + 2.0 * sin(u * 0.12))), fx * sstep(150.0, 100.0, u) * (1.0 - lit));
+    put(acc, mix(R * (0.9 + 0.1 * sin(p.y * 1.7)) + step(u_st.y, s) * vec3(0.0, 0.25, 0.2), vec3(1.0), u_st.z * u_st.z * u_st.z * 0.6), fx * lit);
+    put(acc, R, (cov(abs(u - 173.5) * nk - 6.0) + exp(-abs(u - 173.5) * nk / 8.0) * 0.35) * inY);
+    float ts = s * 8.0, dk = abs(ts - floor(ts + 0.5)) * H / 8.0;
+    put(acc, R, cov(dk - 1.4) * step(134.0, u) * step(u, 158.0) * step(-0.02, s) * step(s, 1.02) * (1.0 - lit));
+    put(acc, ink, cov(abs(s - rpm) * H - 3.5) * step(20.0, u) * step(u, 181.0) * step(0.0, rpm) * inY);
+    put(acc, R, cov(abs(p.y - 626.0) - 1.2) * step(0.0, u) * step(u, 160.0));
+    float yf = abs(p.y - 626.0 - 14.0), yt = abs(p.y - 123.0 + 3.5), xr = 1161.0 + (626.0 - 123.0) * k + 175.0;
+    put(acc, R, (cov(yf - 1.0) + exp(-yf / 3.0) * 0.5) * sstep(-8.0, 36.0, u) * sstep(190.0, 140.0, u));
+    put(acc, R, (cov(yt - 1.0) + exp(-yt / 3.0) * 0.5) * sstep(xr - 370.0, xr - 150.0, p.x) * step(p.x, xr));
+    // the hairline (y 266, x 1614..1833) and the power / torque bars under it (feet 333 / 405)
+    float b = step((333.0 + 405.0) * 0.5, p.y), w = u - 262.0, e = 1833.0 - p.x;
+    put(acc, ink * mix(max(0.13, step(w, mix(u_pw.x, u_pw.y, b) * (e + w))), 0.4, step(p.y, 266.0 + 9.0)),
+        cov(abs(p.y - 266.0) - 0.6) * sstep(1614.0, 1614.0 + 40.0, p.x) * sstep(0.0, 40.0, e)
+        + cov(abs(p.y - mix(333.0, 405.0, b)) - 3.0) * step(0.0, w * e) * step(2.5, mod(w, 11.0)));
+    // the coolant / fuel segment gauges (gx 1542.7 / 1707.9, foot 608.8, top 432.7), the coolant's hot end at 4/7
+    vec2 v = gauge(acc, p, 1542.7, u_gv.x, k, 0.571429), f = gauge(acc, p, 1707.9, u_gv.y, k, 2.0);
+    float wy = v.y - 1.5 * sin(v.x * 0.7);
+    put(acc, ink, cov(min(sdBox(v + vec2(0.0, 5.0), vec2(2.2, 9.5), 2.2), length(v - vec2(0.0, 6.0)) - 4.2))
+        + cov(min(abs(wy - 13.0), abs(wy - 17.5)) - 0.8) * step(abs(v.x), 15.0));
+    put(acc, ink, cov(sdBox(f + vec2(3.0, 0.0), vec2(7.0, 11.0), 1.5)) + cov(min(min(seg(f, vec2(4.0, -7.0), vec2(9.0, -4.0)), max(abs(f.x - 9.0), abs(f.y - 1.5) - 5.5)),
+        seg(f, vec2(9.0, 7.0), vec2(6.5, 9.5))) - 1.0));
+    put(acc, vec3(0.0), cov(sdBox(f + vec2(3.0, 5.0), vec2(4.5, 3.5), 1.0)));
+    return acc;
+}
+
+void main() {
+    vec2 p = v_uv * u_size;
+    gl_FragColor = over(finP(revbar(p)), finP(plate(p)));
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT };

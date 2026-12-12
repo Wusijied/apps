@@ -695,7 +695,6 @@ class HudApp {
             if (sn) ids.push(sn.id);
         }));
         shown.forEach((w) => {
-            if (w.type === 'arrowhead') ids.push('fuel');
             if (w.type === 'cdash') this._barsOf(w).forEach((b) => { if (b && b.pick && (!b.toggle || this._toggleOn(b.toggle))) ids.push(b.signal); });
             if (w.type === 'gdash' || w.type === 'adash') (w.arcs || []).forEach((b) => { const pick = this._pickOf(b); if (pick && pick.signal) ids.push(pick.signal); });
         });
@@ -1645,12 +1644,6 @@ class HudApp {
 
     _barMax(w) { return Math.ceil(this.setting('redline') / 1000) * 1000 + ((w && w.over) || 0); }
 
-    _arrowheadSpeed() {
-        const kmh = this._raw('speed');
-        if (!isNum(kmh)) return null;
-        return this.setting('units') === 'us' ? kmh * 0.621371 : kmh;
-    }
-
     _loadPicture(asset, w, h) {
         const key = asset + ':' + w + 'x' + h;
         const cached = this.pictureCache.get(key);
@@ -2472,6 +2465,16 @@ class HudApp {
             c.uniform(ref, 'u_st', [-1, redFrom, amber, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, 0.75, 0.75]);   // fuel low mark from 1/4 tank; oil hot mark
             c.uniform(ref, 'u_bars', [-1, -1, 1, -1]);
+        } else if (w.type === 'id8sport') {
+            // Neskuchno ID8 SPORT, ported 1:1: the whole panel in one layer. The geometry (the plate,
+            // the rev bar, the gauges, the car, the bars) and the palette live in the shader; only the
+            // live values (rpm, the limit, the shift cue, coolant, fuel, power, torque, the tyres page
+            // and the drive-box width) come as uniforms.
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            const [redFrom] = this._redMarks(MVIEW_RPM);
+            c.uniform(ref, 'u_st', [-1, redFrom, 0, 0]);
+            c.uniform(ref, 'u_gv', [-1, -1, 0, 0]);
+            c.uniform(ref, 'u_pw', [-1, -1, 0, 0]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -2945,37 +2948,6 @@ class HudApp {
         } else if (w.type === 'swatch') {
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_n', [w.steps || 11]);
-        } else if (w.type === 'arrowhead') {
-            const bars = [];
-            (w.bars || []).slice(0, 8).forEach((b) => bars.push(b[0] - w.x, b[1] - w.y, b[2], b[3]));
-            while (bars.length < 32) bars.push(0);
-            const c0 = [
-                0.725, 0.467, 0.184, 0,
-                1.0,   0.886, 0.627, 0,
-                1.0,   0.886, 0.627, 0,
-                0.725, 0.467, 0.184, 0,
-                1.0,   0.886, 0.627, 0,
-                1.0,   0.886, 0.627, 1,
-                1.0,   0.886, 0.627, 2,
-                1.0,   0.886, 0.627, 1,
-            ];
-            const c1 = [
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.957, 0.839, 0,
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.886, 0.627, 0,
-                1.0, 0.886, 0.627, 0,
-            ];
-            const p0 = [];
-            for (let i = 0; i < 8; i++) p0.push((w.angles[i] || 0) * Math.PI / 180, 0, 0, 0);
-            c.uniform(ref, 'u_size', [w.w, w.h]);
-            c.uniform(ref, 'u_b', bars, { type: 'vec4' });
-            c.uniform(ref, 'u_p', p0, { type: 'vec4' });
-            c.uniform(ref, 'u_c0', c0, { type: 'vec4' });
-            c.uniform(ref, 'u_c1', c1, { type: 'vec4' });
         } else if (w.type === 'swatchimg') this._blit(x, null, calibration.swatchImage(w.w, w.h, w.steps || 11));
         else if (w.type === 'boxes') {
             // the box list goes up as two vec4 arrays (x, y, w, h and headH, border, radius, headKind), 12 slots
@@ -3284,67 +3256,8 @@ class HudApp {
 
     _update(x, now, force) {
         const w = x.w;
-        if (w.type === 'arrowhead') {
-            const kmh = this._raw('speed');
-            const mph = isNum(kmh) ? kmh * 0.621371 : 0;
-            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
-            const fuel = this._raw('fuel');
-            let coolant = this._raw('coolant');
-            if (isNum(coolant) && this._us('temp')) coolant = coolant * 9 / 5 + 32;
-            const frac = (v, min, max) => (isNum(v) ? Math.round(Math.min(1, Math.max(0, (v - min) / (max - min))) * 400) / 400 : 0);
-            const vals = [
-                frac(mph, 0, 80.6),
-                frac(mph, 79.4, 100),
-                frac(mph, 100, 160),
-                frac(rpm, 0, 4030.23),
-                frac(rpm, 3970.6, 6000),
-                frac(rpm, 6000, 8000),
-                frac(fuel, 0, 1),
-                frac(coolant, this._us('temp') ? 120 : 48.89, this._us('temp') ? 260 : 126.67),
-            ];
-            const redline = this.setting('redline');
-            const revRed = isNum(redline) ? Math.min(1, Math.max(0, (redline - 6000) / 2000)) : 0.25;
-            const key = vals.join('|') + '|' + revRed;
-            if (!force && key === x.last) return;
-            x.last = key;
-            const zones = [
-                [0, 0], [0, 0], [0, 0],
-                [0, 0], [0, 0], [revRed, 1],
-                [0, 0.12],
-                [0.857, 1],
-            ];
-            const p = [];
-            for (let i = 0; i < 8; i++) {
-                p.push((w.angles[i] || 0) * Math.PI / 180, vals[i], zones[i][0], zones[i][1]);
-            }
-            x.c.uniform(x.ref, 'u_p', p, { type: 'vec4' });
-        } else if (w.type === 'picture') {
-            if (w.digits === 'speed') {
-                const v = this._arrowheadSpeed();
-                const n = isNum(v) ? Math.max(0, Math.min(999, Math.round(v))) : null;
-                const key = n === null ? 'none' : String(n);
-                if (!force && key === x.last) return;
-                if (n === null) { x.last = key; this._blitDiff(x, Buffer.alloc(w.w * w.h * 4, 0)); return; }
-                const hAsset = n >= 200 ? 'images/arrowhead/speed-t' + Math.floor(n / 100) + '.png' : n >= 100 ? 'images/arrowhead/speed-h1.png' : null;
-                const tAsset = n >= 10 ? 'images/arrowhead/speed-t' + Math.floor((n % 100) / 10) + '.png' : null;
-                const oAsset = 'images/arrowhead/speed-o' + (n % 10) + '.png';
-                const dw = Math.floor(w.w / 3), dh = w.h;
-                const hPx = hAsset ? this._loadPicture(hAsset, dw, dh) : null;
-                const tPx = tAsset ? this._loadPicture(tAsset, dw, dh) : null;
-                const oPx = this._loadPicture(oAsset, dw, dh);
-                if ((hAsset && !hPx) || (tAsset && !tPx) || !oPx) return;
-                x.last = key;
-                const out = Buffer.alloc(w.w * w.h * 4, 0);
-                const blitAt = (src, ox) => {
-                    for (let yy = 0; yy < dh; yy++) src.copy(out, (yy * w.w + ox) * 4, yy * dw * 4, (yy + 1) * dw * 4);
-                };
-                if (hPx) blitAt(hPx, 0);
-                if (tPx) blitAt(tPx, dw);
-                blitAt(oPx, dw * 2);
-                this._blitDiff(x, out);
-                return;
-            }
-            if (!force && x.last === w.asset) return;
+        if (w.type === 'picture') {
+                if (!force && x.last === w.asset) return;
             const pixels = w.asset ? this._loadPicture(w.asset, w.w, w.h) : null;
             if (!pixels) return;
             x.last = w.asset;
@@ -3846,6 +3759,36 @@ class HudApp {
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, amber, flash]);
             x.c.uniform(x.ref, 'u_gv', gv);
             x.c.uniform(x.ref, 'u_bars', bars);
+        } else if (w.type === 'id8sport') {
+            // Neskuchno ID8 SPORT, ported 1:1: the rev bar, the two segment gauges and the power / torque bars.
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const cool = this._raw('coolant'), fuel = this._raw('fuel');
+            const torque = this._raw('torque');
+            // the coolant gauge: 50 -> 0, 100 -> 0.5, 160 -> 1 (two straight pieces, IS.cool); the fuel
+            // gauge: tank fraction. Both lit in whole sevenths (isSeg), -1 without a value.
+            const seg = (f) => (f < 0 ? -1 : f > 0 ? Math.max(1, Math.round(f * 7)) / 7 : 0);
+            const coolF = isNum(cool) ? Math.min(1, Math.max(0, cool <= 100 ? 0.5 * (cool - 50) / 50 : 0.5 + 0.5 * (cool - 100) / 60)) : -1;
+            const fuelF = isNum(fuel) ? Math.min(1, Math.max(0, fuel)) : -1;
+            const cg = seg(coolF), fg = seg(fuelF);
+            // power (PS = torque x rpm / 7023.5) and torque shares of the xDrive40i's peaks (340 PS / 450 Nm)
+            const sh = (v, top) => (isNum(v) ? q(v / top) : -1);
+            const ps = isNum(torque) && isNum(rpm) ? torque * rpm / 7023.5 : null;
+            const pw = [sh(ps, 340), sh(torque, 450), 0, 0];
+            // the car (four wheels) shows on the tyres page; the drive box is as wide as the mode name needs
+            const page = this._bcPageOf('id8sport');
+            const car = page === 2 ? 1 : 0;
+            const mode = this._token('mode') || '';
+            const boxHalf = mode ? Array.from(mode).reduce((a, c) => a + (/[A-Z0-9]/.test(c) ? 0.9 : 0.4), 0) * 12.5 / 2 + 15 : 0;
+            const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
+            const [rf] = this._redMarks(MVIEW_RPM);
+            const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
+            const key = [rFrac, rf, flash, cg, fg, pw[0], pw[1], car, boxHalf].join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, 0]);
+            x.c.uniform(x.ref, 'u_gv', [cg, fg, car, boxHalf]);
+            x.c.uniform(x.ref, 'u_pw', pw);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

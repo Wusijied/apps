@@ -65,6 +65,19 @@ const THEMES = {
         face: [26, 28, 32, 255], mred: [216, 31, 42, 255], mblue: [59, 120, 216, 255], mnavy: [21, 58, 140, 255],
         pill: [10, 95, 180, 255],
     },
+    // ID8 Sport (layout id8sport.json, ported 1:1 from sargsyanvlad/neskuchno's look ID8M): a deep-blue
+    // six-sided plate with light-blue edges, a red slanted rev bar and coolant / fuel segment gauges. Extra
+    // roles carry the ID8M palette for any text widgets (ink, accent, the edges' light blue).
+    id8sport: {
+        name: 'ID8 Sport',
+        fg: [255, 255, 255, 255], dim: [170, 182, 210, 255], track: [12, 20, 48, 255], arc: [255, 26, 31, 255],
+        glow: 0, stripe: false,
+        bar: { low: [255, 26, 31], mid: [255, 26, 31], high: [255, 26, 31], midAt: 'shift' },
+        rev: { from: [255, 26, 31], to: [255, 26, 31] },
+        bg: [0, 0, 0, 255], panel: [2, 24, 45, 255], line: [79, 159, 240, 255], head: [255, 255, 255, 255],
+        ink: [255, 255, 255, 255], accent: [255, 26, 31, 255], well: [2, 24, 45, 255],
+        i8blue: [79, 159, 240, 255], i8plate: [2, 24, 45, 255], i8hi: [31, 61, 128, 255], label: [123, 136, 168, 255],
+    },
     // Sport (layout sport.json): BMW's Live Cockpit Sport view, blue speed and red revs round the map.
     // Extra roles: sblue / spink (the speed and rpm scale numbers), sred (the rpm caption).
     sportdash: {
@@ -314,17 +327,6 @@ const THEMES = {
         holidays: true,
         deco: 0,
         greeting: '',
-    },
-    // Arrowhead (layout arrowhead.json, from Raslin777/Cluster-Github-Themes g12-arrowhead-serif)
-    arrowhead: {
-        name: 'Arrowhead',
-        fg: [244, 243, 239, 255], dim: [154, 158, 166, 255], track: [29, 27, 24, 255], arc: [255, 226, 160, 255],
-        glow: 0.15, stripe: false,
-        bar: { low: [185, 119, 47], mid: [255, 226, 160], high: [255, 244, 214], midAt: 'shift' },
-        rev: { from: [255, 226, 160], to: [255, 244, 214] },
-        bg: [0, 0, 0, 255], panel: [21, 23, 27, 255], line: [154, 158, 166, 255], head: [244, 243, 239, 255],
-        ink: [244, 243, 239, 255], accent: [255, 226, 160, 255], well: [0, 0, 0, 255],
-        hot: [255, 59, 48, 255],
     },
     // Runway (layout runway.json): twin perspective rev bars, white and red, with power and torque rings.
     runway: {
