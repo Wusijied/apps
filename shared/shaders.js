@@ -4212,182 +4212,195 @@ void main() {
 }
 `;
 
-const MCLASSIC = `// Classic M3 (F8X) theme in one cluster-render "effect" layer (GLSL ES 1.00), tracing the photo in IMG_7922:
-// black everywhere (opaque), two white dials with the M3's alternating black/white outer tick ring, fine inner
-// ticks, a red zone on the rev dial and red needles; the numbers, M3 badge, car, G-force and readouts are text /
-// icon widgets on top. v_uv (0,0) is the top-left; angles are clockwise from 12 o'clock.
+const MCLASSIC = `// Neskuchno M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look (shaders/bg.glsl wings+road,
+// mside.glsl, mgauge.glsl, shift.glsl rail). One whole-panel "effect" layer (GLSL ES 1.00): panel px 1920x720,
+// v_uv (0,0) top-left, so p = v_uv * u_size is the panel px. Geometry is the source look's fitted constants,
+// colours its palette, hard-coded; only the live values (rpm, coolant, oil, the bars) come as uniforms.
+// Layer order (z): bg -> mside -> mgauge -> shift rail.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
 varying vec2 v_uv;
-uniform vec2 u_size;
-uniform vec4 u_left;     // left (speed) dial: centre x, y, radius, -
-uniform vec4 u_right;    // right (rev) dial: centre x, y, radius, -
-uniform float u_speed;   // 0..1 of the speed scale
-uniform float u_rpm;     // 0..1 of 8000 rpm
-uniform vec4 u_cfg;      // speed major ticks, rev major ticks, red from (0..1), orange width (0..1)
-uniform float u_night;   // 1: dim the whites to 60 %
-uniform vec4 u_fuelGauge;  // left fuel arc: centre x, base y, half width, dip
-uniform vec4 u_tempGauge;  // right coolant arc: centre x, base y, half width, dip
-uniform vec2 u_gaugeVals;  // fuel level 0..1, coolant 0..1 (50..130 C)
+uniform vec2 u_size;      // 1920 x 720
+uniform vec4 u_st;        // rpm frac (-1 none), red start, amber start, shift flash (all 0..1)
+uniform vec4 u_gv;        // coolant frac, oil frac, coolant hot-mark frac, oil hot-mark frac
+uniform vec4 u_bars;      // consumption fill, average-speed fill, info alpha, oil warm-mark frac (-1 none)
 
-const float PI = 3.14159265359;
-const vec3 RED = vec3(0.847, 0.122, 0.165);
-const vec3 INK = vec3(0.07, 0.075, 0.085);
-const vec3 FACEHI = vec3(0.985, 0.988, 0.992);
-const vec3 FACELO = vec3(0.80, 0.82, 0.855);
+const float PI = 3.14159265;
+// M palette (THEMES.M)
+const vec3 INK  = vec3(0.9725, 0.9725, 0.9725);   // #f8f8f8
+const vec3 RED  = vec3(0.9569, 0.0314, 0.0235);   // #f40806
+const vec3 AMB  = vec3(0.9569, 0.6588, 0.0196);   // #f4a805
+const vec3 BLU  = vec3(0.01, 0.54, 0.89);         // the arc's cold end
+const vec3 FIB  = vec3(0.176, 0.169, 0.192);      // the fibre's crest
+const vec3 BGF  = vec3(0.043, 0.043, 0.055);      // bg0 #0b0b0e (floor mid), edge fades to black
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
-vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
-float ring(float r, float a, float b) { return cov(a - r) * cov(r - b); }
-float ang(vec2 d) { return degrees(atan(d.x, -d.y)); }      // clockwise from 12, -180..180
-float rel(float a) { return mod(a + 135.0, 360.0); }        // 0 at lower-left, 270 at lower-right
-
-// speed dial's non-linear major-tick fractions (20..360), matching the number labels
-float spdTickFrac(int i) {
-    if (i == 0) return 0.08;
-    if (i == 1) return 0.15;
-    if (i == 2) return 0.22;
-    if (i == 3) return 0.29;
-    if (i == 4) return 0.36;
-    if (i == 5) return 0.43;
-    if (i == 6) return 0.52;
-    if (i == 7) return 0.60;
-    if (i == 8) return 0.68;
-    if (i == 9) return 0.76;
-    if (i == 10) return 0.84;
-    if (i == 11) return 0.92;
-    return 1.0;
+float sstep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void put(inout vec4 a, vec3 c, float k) { k = clamp(k, 0.0, 1.0); a = vec4(mix(a.rgb, c, k), a.a + k - a.a * k); }
+vec4 over(vec4 top, vec4 under) {
+    float a = top.a + under.a * (1.0 - top.a);
+    if (a <= 0.0) return vec4(0.0);
+    return vec4((top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / a, a);
 }
+vec4 finP(vec4 a) { return vec4(a.rgb / max(a.a, 0.0001), a.a); }   // premultiplied -> straight
 
-vec3 dial(vec3 c, vec2 p, vec4 L, float value, float majors, float redFrom, float orange, float night, float kind) {
-    vec2 d = p - L.xy;
-    float R = L.z, r = length(d);
-    if (r > R + 3.0) return c;
-    float a = ang(d), rr = rel(a), f = clamp(rr / 270.0, 0.0, 1.0);
-    float on = step(0.0, rr) * step(rr, 270.0);
-    // outer rim: speed = fine alternating black/white cells; rev = coarse segmented blocks
-    // with an orange (6-7k) / red (7-8k) zone colouring the blocks themselves
-    if (kind > 0.5) {
-        float blk = floor(rr / 9.0);                 // 30 coarse blocks over 270 deg
-        float bf = (blk + 0.5) / 30.0;
-        vec3 bc = vec3(0.035);
-        if (bf >= 0.875) bc = vec3(0.82, 0.12, 0.16);
-        else if (bf >= 0.75) bc = vec3(0.96, 0.60, 0.12);
-        float gap = step(2.0, mod(rr, 9.0));         // 7px block, 2px gap
-        c = put(c, bc, ring(r, R - 15.0, R - 1.0) * on * gap);
-        c = put(c, vec3(0.94) * mix(1.0, 0.6, night), ring(r, R - 1.5, R) * on * gap);
-    } else {
-        float seg = floor((a < 0.0 ? a + 360.0 : a) / 5.0);
-        vec3 rc = mix(vec3(0.95), vec3(0.05), mod(seg, 2.0));
-        if (night > 0.5) rc *= 0.6;
-        c = put(c, rc, ring(r, R - 16.0, R - 1.0) * on);
-        c = put(c, vec3(0.22, 0.23, 0.25), ring(r, R - 18.0, R - 16.0) * on);
-    }
-    // white face with a soft vertical shade
-    float faceR = R - 26.0;
-    vec3 face = mix(FACEHI, FACELO, clamp(d.y / faceR * 0.5 + 0.5, 0.0, 1.0));
-    if (night > 0.5) face *= 0.62;
-    c = put(c, face, cov(r - faceR));
-    c = put(c, vec3(0.62, 0.64, 0.68) * mix(1.0, 0.6, night), ring(r, faceR - 2.5, faceR - 0.5) * on * 0.7);
-    // redline / orange zone on the rev dial (redFrom < 1.5 means this dial has one)
-    if (redFrom < 1.5) {
-        float zr = ring(r, faceR - 9.0, faceR - 3.0) * on;
-        c = put(c, RED, zr * step(redFrom, f));
-        c = put(c, vec3(1.0, 0.56, 0.12), zr * step(redFrom - orange, f) * step(f, redFrom));
-    }
-    vec3 tc = (redFrom < 1.5 && f >= redFrom) ? RED : (night > 0.5 ? vec3(0.86) : INK);
-    vec3 dim = tc * 0.62;
-    if (kind > 0.5) {
-        // major ticks evenly at i/8
-        float idx = floor(f * 8.0 + 0.5);
-        float ta = -135.0 + 270.0 * idx / 8.0;
-        vec2 u = vec2(sin(radians(ta)), -cos(radians(ta)));
-        float tt = dot(d, u), ts = abs(d.x * u.y - d.y * u.x);
-        float m = (idx >= 0.0 && idx <= 8.0) ? cov(ts - 3.2) * step(faceR - 34.0, tt) * step(tt, faceR - 7.0) : 0.0;
-        c = put(c, tc, m * on);
-        float mi = floor(f * 40.0 + 0.5);
-        float mta = -135.0 + 270.0 * mi / 40.0;
-        vec2 mu = vec2(sin(radians(mta)), -cos(radians(mta)));
-        float mt = dot(d, mu), ms = abs(d.x * mu.y - d.y * mu.x);
-        c = put(c, dim, cov(ms - 1.2) * step(faceR - 18.0, mt) * step(mt, faceR - 7.0) * on * step(0.5, mod(mi, 5.0)));
-    } else {
-        // 13 non-linear major ticks, aligned with the number labels
-        for (int i = 0; i < 13; i++) {
-            float ta = -135.0 + 270.0 * spdTickFrac(i);
-            vec2 u = vec2(sin(radians(ta)), -cos(radians(ta)));
-            float tt = dot(d, u), ts = abs(d.x * u.y - d.y * u.x);
-            c = put(c, tc, cov(ts - 3.2) * step(faceR - 34.0, tt) * step(tt, faceR - 7.0) * on);
-        }
-        // 54 fine minor ticks across the whole sweep
-        float mi = floor(f * 54.0 + 0.5);
-        float mta = -135.0 + 270.0 * mi / 54.0;
-        vec2 mu = vec2(sin(radians(mta)), -cos(radians(mta)));
-        float mt = dot(d, mu), ms = abs(d.x * mu.y - d.y * mu.x);
-        c = put(c, dim, cov(ms - 1.2) * step(faceR - 18.0, mt) * step(mt, faceR - 7.0) * on);
-    }
-    // the red needle (value is already the 0..1 angular fraction)
-    float na = -135.0 + 270.0 * value;
-    vec2 nu = vec2(sin(radians(na)), -cos(radians(na))), nn = vec2(-nu.y, nu.x);
-    float nt = dot(d, nu), ns = abs(dot(d, nn));
-    float tip = faceR - 9.0, tail = 26.0;
-    float hw = mix(6.0, 1.4, clamp((nt + tail) / (tip + tail), 0.0, 1.0));
-    c *= 1.0 - 0.35 * cov(ns - (hw + 3.0)) * step(-tail, nt) * step(nt, tip);
-    c = put(c, RED, cov(ns - hw) * step(-tail, nt) * step(nt, tip));
-    // hub
-    c = put(c, vec3(0.04), cov(r - 19.0));
-    c = put(c, vec3(0.36, 0.37, 0.40), ring(r, 19.0, 21.0));
+// ---- bg.glsl: the floor, the M wings and the road ----
+float ray(float m, float dy, float k, float y0, float y1, float w) {
+    return cov(abs(m - k) * dy - w) * sstep(y0 - 6.0, y0 + 12.0, dy + 448.4) * sstep(y1 + 3.0, y1 - 9.0, dy + 448.4);
+}
+vec3 bgColor(vec2 p) {
+    vec2 d = p - vec2(960.0, 330.0);
+    vec3 c = mix(BGF, vec3(0.0), clamp(length(d) / 1150.0, 0.0, 1.0));
+    c *= 1.0 - 0.55 * clamp((length(p - vec2(960.0, 360.0)) / 1100.0 - 0.55) / 0.45, 0.0, 1.0);   // vignette
+    float x = min(p.x, 1920.0 - p.x), e = max(518.0 - x, 0.0);
+    float dt = p.y - 126.3 - e * (0.06326 + e * (-0.00044186 + e * 0.000003));
+    float yd = p.y - 325.3, xi = 431.7 - 0.166 * yd + 0.67 * (sqrt(yd * yd + 4078.0) - 63.86);
+    float k = cov(-dt) * sstep(105.0, 140.0, x) * sstep(605.0, 585.0, p.y) * sstep(xi, xi - 30.0, x);
+    c = mix(c, vec3(0.059, 0.082, 0.114) * mix(0.35, 1.0, exp(-dt / 120.0)) * mix(0.5, 1.0, sstep(150.0, 350.0, x)), k * 0.95);
+    c += vec3(0.24, 0.28, 0.345) * mix(0.6, 1.0, sstep(200.0, 320.0, x)) * cov(abs(dt - 1.1) - 1.1) * k;
+    float dy = max(p.y - 448.4, 1.0), m = (960.0 - x) / dy;
+    c = mix(c, vec3(0.118, 0.165, 0.212), sstep(530.0, 590.0, p.y) * step(1.22, m) * step(m, 1.95) * 0.8);
+    c += (vec3(0.247, 0.322, 0.369) * ray(m, dy, 1.95, 531.0, 581.0, 1.0) + vec3(0.141, 0.18, 0.22) * ray(m, dy, 1.83, 547.0, 586.0, 0.8)
+        + vec3(0.325, 0.404, 0.471) * ray(m, dy, 1.52, 543.0, 608.0, 1.0) + vec3(0.569, 0.663, 0.725) * ray(m, dy, 1.22, 545.0, 633.0, 1.2)
+        + vec3(0.81, 1.0, 1.0) * ray(m, dy, 1.08, 543.0, 578.0, 0.9) + vec3(1.0) * ray(m, dy, 1.16, 604.0, 645.0, 1.2));
     return c;
 }
 
-// A shallow "bowl" sub-gauge sunk into the dial's lower rim (fuel / coolant).
-// G = (centre x, base y, half width, dip); value 0..1 picks the needle position.
-// kind: 0 = fuel (red E end), 1 = coolant (blue C end / red H end).
-vec3 subGauge(vec3 c, vec2 p, vec4 G, float value, float kind) {
-    float dx = p.x - G.x;
-    if (abs(dx) > G.z + 20.0) return c;
-    float t = clamp(dx / G.z, -1.0, 1.0);           // -1 (left) .. 1 (right)
-    float ay = G.y + G.w * (1.0 - t * t);            // parabola bowl, lowest at centre
-    float dy = p.y - ay;
-    vec3 ink = vec3(0.78, 0.80, 0.84);
-    // arc line (4 px)
-    float arc = cov(abs(dy) - 2.0) * step(abs(dx), G.z + 1.0);
-    vec3 arcCol = ink;
-    if (kind < 0.5) {
-        arcCol = mix(RED, ink, smoothstep(0.70, 1.0, t));   // red near E (left)
-    } else {
-        arcCol = mix(vec3(0.18, 0.50, 0.86), ink, smoothstep(-1.0, -0.55, t));
-        arcCol = mix(arcCol, vec3(0.90, 0.36, 0.12), smoothstep(0.55, 1.0, t));
-    }
-    c = put(c, arcCol, arc);
-    // ticks below the arc (9)
-    float ti = floor((t + 1.0) * 4.0 + 0.5);
-    if (ti >= 0.0 && ti <= 8.0) {
-        float tu = -1.0 + ti * 0.25;
-        float tx = G.x + tu * G.z, ty = G.y + G.w * (1.0 - tu * tu);
-        float tick = cov(abs(p.x - tx) - 1.2) * step(ty + 4.0, p.y) * step(p.y, ty + 14.0);
-        c = put(c, ink * 0.85, tick);
-    }
-    // needle: along the arc to the value point, then a short spoke up-left
-    float vu = -1.0 + 2.0 * clamp(value, 0.0, 1.0);
-    float vx = G.x + vu * G.z, vy = G.y + G.w * (1.0 - vu * vu);
-    float nd = abs(dx - (vx - G.x)) + max(0.0, ay - p.y);  // approximate distance to an up-left spoke
-    float needle = cov(nd - 2.5) * step(p.y, ay + 1.0) * step(ay - 20.0, p.y);
-    c = put(c, RED, needle);
-    return c;
+// ---- mside.glsl: the two boomerang rev counters ----
+const vec4 KR = vec4(493.669, -0.16594, 0.67006, 63.858);   const float ER = 325.28;
+const vec4 KI = vec4(577.733, -0.12592, 0.49995, 59.207);   const float EI = 318.37;
+const vec4 KF = vec4(1.2371292320, -0.0021362989, 0.0001677419, 0.0225759726);
+const float MLEN = 559.346394, INNMAX = 680.0, TOPY = 100.0, CUTY = 614.0, NSTEPS = 8.0;
+
+vec3 edge(vec4 k, float d) {
+    float q = sqrt(d * d + k.w * k.w), s = k.y + k.z * d / q, c = inversesqrt(1.0 + s * s);
+    return vec3(k.x + k.y * d + k.z * (q - k.w), c, s * c);
+}
+
+vec4 boomerangs(vec2 p) {
+    float x = mix(p.x, 1920.0 - p.x, step(960.0, p.x)), y = p.y;
+    vec3 R = edge(KR, y - ER), I = edge(KI, y - EI);
+    I.x = min(I.x, INNMAX);
+    float xo = R.x - 3.05, xb = R.x + 3.05;
+    float hw = 14.0 + 13.0 * sstep(300.0, 130.0, y);
+    if (x > I.x + 8.0 || x < xo - hw - 14.0) return vec4(0.0);
+    vec4 acc = vec4(0.0);
+    float top = TOPY - 0.11 * (x - 647.0), cut = CUTY, n = NSTEPS;
+    float dr = y - ER, qr = sqrt(dr * dr + KR.w * KR.w), t = dr / qr;
+    float f = KF.x + KF.y * y + KF.z * qr + KF.w * t;
+    float fy = -(KF.y + KF.z * t + KF.w * KR.w * KR.w / (qr * qr * qr));
+    float fn = u_st.x, dn = (f - fn) / fy;
+    float lit = step(0.0, fn) * step(dn, 0.0), redz = step(u_st.y, f);
+    vec3 red = mix(RED, vec3(1.0), u_st.w * 0.6);
+    float dH = max(max((xo - hw - x) * R.y, x - I.x - 1.0), max(top - 8.0 - y, y - cut - 24.0));
+    put(acc, vec3(0.094, 0.098, 0.114), cov(dH) * 0.96);
+    put(acc, vec3(0.15, 0.16, 0.18), cov(abs(dH + 0.8) - 0.6) * step(x, xo));
+    put(acc, red * 0.5, redz * exp(-max(xo - x, 0.0) / 6.0) * cov(dH) * step(x, xo + 10.0) * 0.45);
+    float dE = max(y - cut, top - y);
+    float dB = max(max((xb - x) * R.y, (x - I.x) * I.y), dE);
+    float s = clamp((x - xb) / max(I.x - xb, 1.0), 0.0, 1.0);
+    float fib = 0.5 + 0.5 * sin(6.2832 * (f * MLEN - (x - R.x) * R.z) / 4.3 + 0.6 * sin((x - xb) * 0.35));
+    vec3 c = FIB * mix(0.31, 1.0, fib) * mix(0.62, 0.95, sstep(150.0, 600.0, y)) * (1.0 + 0.15 * s);
+    c = mix(c, vec3(0.85, 0.9, 1.0) * (0.15 + 0.3 * exp(dn / 55.0)) * mix(0.62, 1.3, fib) * (1.0 + 0.1 * s), lit);
+    put(acc, c, cov(dB));
+    put(acc, vec3(0.24, 0.25, 0.28), exp(-max(I.x - x, 0.0) * I.y / 3.0) * cov(dB) * 0.8);
+    put(acc, mix(vec3(0.86), vec3(0.2), s), cov(abs(y - top) - 1.0) * cov(max((xo - x) * R.y, (x - I.x) * I.y)));
+    float end = cov(max(max((xb - x) * R.y, (x - I.x) * I.y), max(cut - y, y - cut - 9.5)));
+    put(acc, vec3(0.08, 0.05, 0.047), end);
+    put(acc, RED, end * cov(abs(y - cut - 8.2) - 1.05) * step(xb + 7.0, x));
+    float band = cov(max(max((xb + 3.2 - x) * R.y, (x - I.x - 1.8) * I.y), dE)) * step(0.0, fn);
+    put(acc, mix(red, vec3(0.92, 0.17, 0.19), step(1.8, dn)), band * cov(abs(dn) - 2.8));
+    put(acc, red, band * step(2.8, dn) * 0.9 * exp((2.8 - dn) / 18.5));
+    float lane = cov(abs(x - xo - 14.45) - 4.45) * cov(dE);
+    put(acc, red, lane * redz);
+    put(acc, AMB, lane * step(u_st.z, f) * step((f - u_st.y) / fy, -3.3));
+    put(acc, red, cov(abs((f - 1.0) / fy + 1.6) - 1.65) * cov(abs(x - xo - 14.45) - 10.55));
+    float kk = floor(f * n + 0.5), dk = (f - kk / n) / fy, W = I.x - xo;
+    float tl = mix(0.36, 0.51, (1.0 - mod(kk, 2.0)) * step(0.5, kk)) * W;
+    float mm = floor(f * n * 13.0 + 0.5), dm = (f - mm / (n * 13.0)) / fy;
+    float below = step(f, u_st.z - 0.006) * cov(dE);
+    put(acc, vec3(0.93), cov(abs(dk) - 1.65) * step(xo + 9.7, x) * step(x, xo + tl) * below);
+    put(acc, vec3(mix(0.85, 0.94, lit)), cov(abs(dm) - 1.1) * step(0.5, mod(mm, 13.0)) * step(xo + 16.1 - lit, x) * step(x, xo + 24.5 - 3.4 * lit) * below);
+    float split = max(lit * step(0.0, fn), redz), inner = step(xo + 3.3, x) * split;
+    float dR = max(abs(x - R.x) * R.y - 3.05, max(top - y, y - cut - 11.0));
+    put(acc, mix(INK, mix(vec3(0.5), vec3(0.89, 0.8, 0.8), redz), inner), cov(dR));
+    put(acc, vec3(0.12), cov(abs(x - xo - 2.75) - 0.55) * split * cov(dR));
+    put(acc, vec3(0.93, 0.95, 0.94), cov(abs(x - I.x) * I.y - 1.5) * cov(max(top - y, y - cut - 9.5)));
+    return acc;
+}
+
+// ---- mgauge.glsl: the corner arcs, the car and the average bars (M part) ----
+const vec2 GAC = vec2(121.53, 526.90);
+const vec2 GAS = vec2(105.11, 85.23);
+const float GN = 2.6211, CPSI = 0.59381843, SPSI = 0.80459908;
+const float P0 = 0.5236, PS = 2.2689;
+const vec2 CARC = vec2(318.8, 368.7);
+
+void carIcon(inout vec4 acc, vec2 q, float a) {
+    put(acc, vec3(0.78, 0.8, 0.84), cov(sdBox(vec2(abs(q.x) - 37.0, abs(q.y - 1.55) - 43.45), vec2(6.5, 15.0), 6.5)) * a);
+}
+
+vec4 gauges(vec2 p) {
+    float right = step(960.0, p.x);
+    vec2 h = vec2(mix(p.x, 1920.0 - p.x, right), p.y);
+    if (h.x > 460.0) return vec4(0.0);
+    vec4 acc = vec4(0.0);
+    vec2 q = h - GAC;
+    vec2 r = vec2(q.x * CPSI + q.y * SPSI, q.y * CPSI - q.x * SPSI) / GAS;
+    vec2 a = abs(r) + 0.0001, pw = pow(a, vec2(GN));
+    float S = pw.x + pw.y, Rr = pow(S, 1.0 / GN);
+    float d = (Rr - 1.0) / length(Rr / S * pw / a / GAS);
+    float L = length(q) * PS, v = (atan(r.y, r.x) - P0) / PS;
+    float val = mix(u_gv.x, u_gv.y, right), on = step(0.0, val), below = on * step(v, val);
+    float inA = step(-0.02, v) * step(v, 1.02), tr = cov(abs(d + 11.15) - 3.35) * inA;
+    put(acc, vec3(0.22, 0.22, 0.24), cov(abs(d - 10.5) - 0.75) * inA);
+    put(acc, INK, cov(abs(d + 1.95) - 1.95) * sstep(-0.05, 0.0, v) * step(v, 1.02));
+    put(acc, vec3(0.063, 0.071, 0.078), tr * 0.9);
+    put(acc, vec3(0.32), cov(abs(v - floor(v * 16.0 + 0.5) / 16.0) * L - 0.8) * cov(abs(d + 11.15) - 2.0) * inA);
+    put(acc, INK, cov(abs(v - floor(v * 4.0 + 0.5) / 4.0) * L - 1.1) * tr);
+    put(acc, RED * mix(0.7, 1.0, sstep(-14.5, -3.9, d)), cov(abs(d + 9.2) - 5.3) * step(mix(u_gv.z, u_gv.w, right), v) * inA);
+    put(acc, BLU, cov(abs(d + 4.8) - 2.75) * step(-0.21, v) * step(v, -0.02));
+    put(acc, INK, cov(abs(v - u_bars.w) * L - 1.2) * cov(abs(d + 11.15) - 5.0) * right * step(0.0, u_bars.w));
+    put(acc, mix(vec3(0.24), vec3(0.91, 0.92, 0.94), below), cov(abs(d + 17.8) - 1.1) * inA);
+    put(acc, vec3(0.95), exp((d + 18.9) / 11.0) * step(d, -18.9) * inA * mix(0.06, 0.5, below));
+    put(acc, RED, cov(abs(v - val) * L - 3.3) * cov(max(-45.0 - d, d + 1.0)) * on);
+    carIcon(acc, h - CARC, (1.0 - right) * u_bars.z);
+    float two = step(abs(p.y - 405.4), abs(p.y - 286.2));
+    vec2 e = p - vec2(1503.2, mix(286.2, 405.4, two));
+    float bw = 217.8, fill = mix(u_bars.x, u_bars.y, two);
+    float ba = right * u_bars.z, fx = max(fill, 0.0) * bw, inb = step(-1.0, e.x) * step(e.x, bw + 1.0);
+    put(acc, vec3(0.5, 0.51, 0.55), cov(abs(e.y + 1.0) - 1.05) * step(fx + 2.0, e.x) * step(e.x, bw) * ba * mix(1.0, 0.6, two));
+    put(acc, mix(vec3(0.52, 0.53, 0.57), vec3(1.0), step(e.y, -2.8)), cov(abs(e.y) - 4.0) * cov(e.x - fx) * step(0.0, e.x) * step(0.0, fill) * ba);
+    put(acc, vec3(0.6), cov(abs(e.x - bw + 1.65) - 1.65) * cov(abs(e.y - 2.7) - 1.5) * (1.0 - two) * ba);
+    put(acc, vec3(0.78), max(cov(abs(e.y - 6.6) - 1.05), cov(abs(e.x - floor(e.x / bw * 4.0 + 0.5) * bw / 4.0) - 1.0) * cov(abs(e.y - 7.1) - 3.5)) * inb * two * ba);
+    return acc;
+}
+
+// ---- shift.glsl: M's rail under the gear (never lit) ----
+vec4 rail(vec2 p) {
+    vec4 acc = vec4(0.0);
+    vec2 m = p - vec2(960.0, 415.4);
+    float h = 245.65, ax = abs(m.x);
+    vec2 t = vec2(ax - h + 39.6, m.y + 64.2);
+    put(acc, vec3(0.65, 0.67, 0.7), cov(max(-t.x, (abs(t.y) * 13.4 + t.x * 10.9 - 146.0) / 17.27)));
+    put(acc, vec3(0.36, 0.37, 0.4), cov(abs(m.y + 1.4) - 1.05) * cov(ax - h + 65.5));
+    put(acc, vec3(0.165, 0.18, 0.2), cov(abs(m.y - 0.65) - 1.05) * cov(ax - h));
+    put(acc, vec3(mix(0.27, 0.52, exp(-m.x * m.x / 30000.0))), cov(abs(m.y - 2.8) - 1.1) * cov(ax - h));
+    put(acc, INK, cov(sdBox(vec2(ax - h + 31.1, m.y + 2.55), vec2(31.1, 2.05), 0.6)));
+    return acc;
 }
 
 void main() {
     vec2 p = v_uv * u_size;
-    vec3 c = vec3(0.0);
-    c += vec3(0.05, 0.055, 0.06) * (1.0 - smoothstep(0.0, 150.0, p.y)) * 0.35;   // hood reflection
-    c = dial(c, p, u_left, u_speed, u_cfg.x, 2.0, 0.0, u_night, 0.0);
-    c = dial(c, p, u_right, u_rpm, u_cfg.y, u_cfg.z, u_cfg.w, u_night, 1.0);
-    c = subGauge(c, p, u_fuelGauge, u_gaugeVals.x, 0.0);
-    c = subGauge(c, p, u_tempGauge, u_gaugeVals.y, 1.0);
-    gl_FragColor = vec4(c, 1.0);
+    vec4 acc = vec4(bgColor(p), 1.0);
+    acc = over(finP(boomerangs(p)), acc);
+    acc = over(finP(gauges(p)), acc);
+    acc = over(finP(rail(p)), acc);
+    gl_FragColor = acc;
 }
 `;
 

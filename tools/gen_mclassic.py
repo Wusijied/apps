@@ -1,38 +1,55 @@
 #!/usr/bin/env python3
 """Generate apps/cluster_themes/hud/layouts/mclassic.json.
 
-Classic BMW F8X M3 cluster, traced from IMG_7922: two white dials with black tick rings and red
-needles drawn by the mclassic effect shader; the numbers, the M3 badge, the car, the G-force bar
-and the readouts are text / icon widgets. Edit this file and regenerate, not the JSON.
+Neskuchno M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look. The mclassic effect
+shader draws every graphic (the two mirrored boomerang rev counters, the coolant / oil corner
+arcs, the top-down car, the average bars, the rail under the gear and the graphite-blue floor
+with its road); the numerals and readings are text widgets at the source look's places.
 
     python3 tools/gen_mclassic.py apps/cluster_themes/hud/layouts/mclassic.json
 
-Geometry notes: the dial labels are placed far enough apart that their boxes do not overlap, so the
-engine packs them into a single text sheet per connection (cluster-render allows 8 layers per socket).
+Panel px = layer px: the effect widget covers the whole 1920x720 panel, so the shader's
+geometry constants (M_SIDE, M_F, MG of the source) are used unchanged.
 """
 import json, math, sys
 
 W, H = 1920, 720
-STRIP = 660                      # keep BMW's bottom strip clear
-L = (360, 330, 250)              # left (speed) dial: cx, cy, radius
-R = (1560, 330, 250)             # right (rev) dial
-R0 = 320                         # speed scale max (km/h)
-R0_US = 160                      # mph
 
-F_BIG = "ci_num"     # 59px numerals (dial labels)
-F_NUM = "ae_num"     # 62px numerals (dynamic readouts)
-F_MED = "b_val"      # 44px letters + digits (units, labels)
-F_TINY = "vt_sub"    # 16px text
-F_GEAR = "ci_gear"   # gear letter + number (has S / D / M)
+# ---- the source look's fitted constants (shared/nsk_model.js) ----
+S_RIM = [493.669, -0.16594, 0.67006, 63.858, 325.28]
+S_INN = [577.733, -0.12592, 0.49995, 59.207, 318.37]
+Y_T, Y_B = 118, 612
+KF = [1.2371292320, -0.0021362989, 0.0001677419, 0.0225759726]
+COWL_X = 730
+TOP = 8                     # the scale's top thousand (8); rpmMax rounded up to an even thousand
+N_CAP = 28                  # the rev numerals' cap px
 
 
-def pos(cx, cy, r, frac):
-    a = math.radians(-135 + 270 * frac)
-    return cx + r * math.sin(a), cy - r * math.cos(a)
+def hyp(k, y):
+    d = y - k[4]
+    return k[0] + k[1] * d + k[2] * (math.sqrt(d * d + k[3] * k[3]) - k[3])
+
+
+def m_frac(y):
+    d = y - S_RIM[4]
+    q = math.sqrt(d * d + S_RIM[3] * S_RIM[3])
+    return KF[0] + KF[1] * y + KF[2] * q + KF[3] * d / q
+
+
+def m_y(f):
+    lo, hi = Y_T - 20, Y_B + 20
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if m_frac(m) > f:
+            lo = m
+        else:
+            hi = m
+    return (lo + hi) / 2
 
 
 w = []
 n = 0
+
 
 def add(d):
     global n
@@ -43,90 +60,65 @@ def add(d):
     return d
 
 
-def text(x, y, tw, th, t, font, color="fg", align="center", conn=0, **kw):
-    return add(dict(type="text", x=round(x), y=round(y), w=tw, h=th, text=t, font=font,
-                    color=color, align=align, conn=conn, **kw))
+def text(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
+    return add(dict(type="text", x=round(cx - tw / 2), y=round(cy - th / 2), w=tw, h=th,
+                    text=t, font=font, color=color, align=align, conn=conn, **kw))
 
 
-# ---- effect widgets first, so the text packs into few sheets ----
-# whole backdrop in one layer (connection 0)
-add(dict(type="mclassic", **{"class": "content"}, z=0, x=0, y=0, w=W, h=STRIP,
-         left=list(L), right=list(R), cfg=[9, 9, 0.8, 0.09],
-         fuelGauge=[L[0], L[1] + 208, 96, 22], tempGauge=[R[0], R[1] + 208, 96, 22],
-         spdMax={"us": R0_US, "metric": R0}, conn=0))
-# G-force meter (effect) on connection 1
-add(dict(type="meter", **{"class": "content"}, z=4, x=786, y=330, w=24, h=150,
-         signal="gLat", min=0, max=1, segments=12, vertical=True,
-         colors=["fg", "accent", "mred"], trackColor="faint", conn=1))
-# two readout pills (effects) on connection 1
-add(dict(type="box", **{"class": "content"}, z=3, x=L[0] - 150, y=L[1] + 172, w=300, h=40,
-         fill="pill", line="pill", border=0, radius=6, conn=1))
-add(dict(type="box", **{"class": "content"}, z=5, x=R[0] + 30, y=R[1] + 150, w=80, h=56,
-         fill="fg", line="fg", border=0, radius=8, conn=1))
-# M tricolour badges (stripe image widgets, one layer each) on connection 1
-add(dict(type="stripe", z=5, x=872, y=184, w=132, h=30, conn=1))
-add(dict(type="stripe", z=5, x=L[0] - 60, y=L[1] + 224, w=120, h=24, conn=1))
-# top-down car + fuel icons on connection 1
-add(dict(type="icon", icon="carTop", z=5, x=906, y=282, w=108, h=200, conn=1))
-add(dict(type="icon", icon="fuel", z=5, x=L[0] - 210, y=L[1] + 150, w=26, h=26, color="dim", conn=1))
+# ---- the whole look in one effect layer (connection 0); it stops at y 652 as the source's bg does,
+#      so BMW's bottom strip (range, clock, drive mode, the gear letter) stays uncovered ----
+add(dict(type="mclassic", **{"class": "content"}, z=0, x=0, y=0, w=W, h=652, conn=0))
 
-# ---- all text below, z 5, on connection 0 (dials + captions + strip) and connection 1 (centre) ----
-label_r = 172
-# speed: the real F8X scale is non-linear (20..120 every 20, then wider steps to 360)
-SPEED_LABELS = [(20,0.08),(40,0.15),(60,0.22),(80,0.29),(100,0.36),(120,0.43),
-                (150,0.52),(180,0.60),(210,0.68),(240,0.76),(270,0.84),(300,0.92),(360,1.0)]
-for v, frac in SPEED_LABELS:
-    x, y = pos(L[0], L[1], label_r, frac)
-    text(x - 26, y - 22, 52, 44, str(v), F_BIG, "face", conn=0)
-# speed inner mph ring: 20..160, eight small numbers closer to the centre
-for i in range(8):
-    frac = 0.08 + i * 0.12
-    x, y = pos(L[0], L[1], 116, frac)
-    text(x - 18, y - 12, 36, 24, str(20 * (i + 1)), F_TINY, "dim", conn=0)
-# rev: 0..8 -> 9 labels, evenly spaced
-for i in range(9):
-    x, y = pos(R[0], R[1], label_r, i / 8)
-    text(x - 29, y - 23, 58, 46, str(i), F_BIG, "face", conn=0)
-# dial captions
-text(L[0] - 90, L[1] - 118, 180, 52, "km/h", F_MED, "face", conn=0)
-text(L[0] - 70, L[1] - 74, 140, 34, "MTH", F_TINY, "face", conn=0)
-text(R[0] - 120, R[1] + 88, 240, 34, "x1000 r/min", F_TINY, "face", conn=0)
-# left footer: range pill, then the fuel arc's E / F / 1/2 labels (arc base y=cy+208, dip 22)
-text(L[0] - 140, L[1] + 156, 280, 30, "RANGE  {{range}}", F_MED, "fg", "center", conn=0)
-text(L[0] - 128, L[1] + 196, 40, 28, "E", F_TINY, "face", "center", conn=0)
-text(L[0] + 88, L[1] + 196, 40, 28, "F", F_TINY, "face", "center", conn=0)
-text(L[0] - 22, L[1] + 232, 44, 26, "1/2", F_TINY, "face", "center", conn=0)
-# right footer: gear pill, M PERFORMANCE, then the coolant arc's 70 / 170 / 120 labels
-text(R[0] + 30, R[1] + 158, 80, 44, "{{gear}}", F_GEAR, "ink", "center", conn=0)
-text(R[0] - 130, R[1] + 194, 220, 26, "///M PERFORMANCE", F_TINY, "dim", "center", conn=0)
-text(R[0] - 140, R[1] + 196, 44, 28, "70", F_TINY, "face", "center", conn=0)
-text(R[0] + 96, R[1] + 196, 52, 28, "170", F_TINY, "face", "center", conn=0)
-text(R[0] - 22, R[1] + 232, 44, 26, "120", F_TINY, "face", "center", conn=0)
-# bottom strip
-text(240, 676, 220, 40, "{{time}}", F_MED, "fg", "left", conn=0)
-text(850, 676, 220, 40, "{{u:dist}}", F_MED, "fg", "center", conn=0)
-text(1460, 676, 240, 40, "{{ambient}}°{{u:temp}}", F_MED, "fg", "center", conn=0)
-# centre readouts (connection 1)
-text(1010, 176, 90, 60, "3", F_BIG, "fg", "left", conn=1)
-text(760, 300, 120, 28, "G-FORCE", F_TINY, "dim", "center", conn=1)
-text(758, 490, 120, 28, "kW/h", F_TINY, "dim", "center", conn=1)
-text(1090, 300, 40, 34, "!", F_TINY, "dim", "left", conn=1)
-text(1130, 298, 200, 40, "{{oil}} °C", F_NUM, "fg", "left", conn=1)
-text(1130, 356, 200, 40, "{{coolant}} °C", F_NUM, "fg", "left", conn=1)
-text(1130, 414, 200, 40, "{{u:signal:batteryVoltage}} V", F_NUM, "fg", "left", conn=1)
-text(1090, 470, 220, 34, "Nm  {{torque}}", F_MED, "dim", "left", conn=1)
+# ---- rev numerals 0 2 4 6 8, just inside each boomerang's band (squared, as the picture) ----
+# the source puts the numeral 16 px in from the inner edge (22 at 2 and 4), on its tick (7 px over
+# it at the others); the slot is 44 px wide and its middle is the numeral's middle.
+for k in (0, 2, 4, 6, 7):
+    kk = TOP if k == 7 else k
+    f = kk / TOP
+    mid = kk in (2, 4)
+    cy = m_y(f) - (0 if mid else 7)
+    cx = min(hyp(S_INN, cy) + (22 if mid else 16), COWL_X - 3 - 44) + 22
+    text(cx, cy, 44, 38, str(kk), "m_num", "fg", "center", conn=0)
+    text(1920 - cx, cy, 44, 38, str(kk), "m_num", "fg", "center", conn=0)
+
+# ---- gear over the speed, the speed and km/h (M_SLOTS) ----
+text(960, 340, 200, 110, "{{gear}}", "m_gear", "fg", "center", conn=1)
+text(960, 481.2, 320, 82, "{{speed}}", "m_speed", "fg", "center", conn=1)
+text(1111 + 45, 467, 90, 29, "{{u:speedLc}}", "m_tiny", "dim", "center", conn=1)
+
+# ---- coolant / oil labels and readings at the corner arcs (M_SLOTS) ----
+# the label right of the left arc, the value under it; the right side is the mirror image
+text(160 - 60, 563, 120, 24, "COOLANT", "m_label", "dim", "right", conn=1)
+text(161 - 40, 531.6, 80, 24, "{{coolant}}\u00b0C", "m_label", "fg", "right", conn=1)
+text(1760 + 30, 563, 60, 24, "OIL", "m_label", "dim", "left", conn=1)
+text(1759 + 40, 531.6, 80, 24, "{{oil}}\u00b0C", "m_label", "fg", "left", conn=1)
+
+# ---- the tyre temperatures round the car (M_WR wr0..wr3) ----
+for label, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 343), ("{{tyreT:FR}}\u00b0C", 439, 343),
+                      ("{{tyreT:RL}}\u00b0C", 205, 430), ("{{tyreT:RR}}\u00b0C", 439, 430)]:
+    text(cx, cy, 66, 29, label, "m_tiny", "dim", "center", conn=1)
+
+# ---- the right wing's page (the BC button turns it): the source's averages / trip / media ----
+text(1503.2 + 108, 286.2 - 33, 217, 26, "l/100km", "m_tiny", "dim", "center", conn=1, showWhen="bcPage:mclassic:0")
+text(1503.2 + 108, 405.4 - 33, 217, 26, "{{u:speedLc}}", "m_tiny", "dim", "center", conn=1, showWhen="bcPage:mclassic:0")
+text(1503.2 + 108, 286.2 - 33, 217, 26, "TRIP", "m_label", "dim", "center", conn=1, showWhen="bcPage:mclassic:1")
+text(1503.2 + 108, 405.4 - 33, 217, 26, "{{time}}", "m_val", "dim", "center", conn=1, showWhen="bcPage:mclassic:1")
+text(1503.2 + 108, 286.2 - 33, 217, 26, "NOW PLAYING", "m_label", "dim", "center", conn=1, showWhen="bcPage:mclassic:2")
 
 doc = {
     "schemaVersion": 2,
-    "name": "M Classic",
+    "name": "M Neskuchno",
     "theme": "mclassic",
     "packWaste": 3,
-    "_about": "Classic F8X M3 cluster traced off IMG_7922, generated by tools/gen_mclassic.py (edit that and regenerate). "
-              "One mclassic effect layer draws the black backdrop and both white dials (their alternating black/white "
-              "tick rings, fine ticks, redline on the rev dial and red needles); the numbers, km/h caption, M3 badge, "
-              "car, range strip, G-force meter, oil/coolant/voltage readouts, gear pill and the clock / odometer / "
-              "outside temperature are text and icon widgets on top. Full screen; BMW's own gear letter is left "
-              "uncovered in the bottom strip.",
+    "_bcPages": 3,
+    "_about": "Neskuchno's M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look: two mirrored "
+              "boomerang rev counters (fitted hyperbola edges, a brushed-fibre band lit to the rpm, a red "
+              "marker with an amber strip and a red end), the coolant arc in the lower-left corner and the "
+              "oil arc mirrored in the lower-right (superellipse rim, dark track, lit inner line, red needle), "
+              "a top-down car with its four tyre readouts in the left wing, the average consumption / speed "
+              "bars in the right wing, and the rail under the gear. The whole look is one mclassic effect "
+              "layer; the numerals and readings are text widgets. The BC button turns the right wing's page "
+              "(averages / trip / now playing). Generated by tools/gen_mclassic.py.",
     "widgets": w,
 }
 

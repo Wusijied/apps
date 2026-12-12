@@ -275,6 +275,7 @@ const DemoShow = require('./demo_script');
 const Garland = require('./garland');               // the holiday light string (widget type "garland")
 const CoverArt = require('./cover_art');
 const hudData = require('./hud_data');
+const BcButton = require('./bc_button');            // the BC button on the left stalk turns the widget's pages (ported from Neskuchno)
 const DEMO_AMBER = [255, 176, 40];      // the DEMO tag's colour
 const CAL_LAYOUTS = { grid: true, wincal: true, mapcal: true };
 // sharing the HUD with other kit apps (Redline, issue #4): kit/runtime/hud_claim.js, from cauliflowermossgrape's kit
@@ -541,6 +542,11 @@ class HudApp {
         this.size = TARGET_SIZES[this.target];
         this.label = this.config.statusName || 'HUD';
         this.layoutTheme = null;         // the active layout's own theme, if it has one
+        // the BC button on the left stalk (bc_button.js, ported from Neskuchno): a short press turns the
+        // shown theme's widget to its next page. Per-theme page index; saved in settings as bcPage.
+        this.bcPage = {};                // theme name -> page index (0-based); missing means page 0
+        this.bcRawSeen = {};             // stalk field -> last raw value, for the log (only while unknown)
+        this.bc = new BcButton({ log: { info: (m) => this._bcLog(m) }, onPress: (held, field) => this._bcPress(held, field) });
         this.layouts = new Layouts(ctx.dataDir, this.log, this.size);
         this.widgets = new Map();        // widget.id -> { w, ref, sheet | null, last, lastPaint }
         this.sheets = [];                // the packed image layers: { ref, klass, z, x, y, w, h, members, buf }
@@ -640,11 +646,13 @@ class HudApp {
         this.cue = new ShiftCue(ctx.dataDir, this.log);
         this.slotBumps = {};             // { slot id: sensor id }: a hot temperature shown there for now (smart_temps.js)
         this._setupVehicleData();
+        this._bcLoadPages();             // the saved BC pages per theme
         this.layouts.onChange(() => this._rebuild());
         ctx.settings.onChange((key) => {
             // a theme or layout picked anywhere (the page asks first, the kit's All settings list doesn't): no longer stepping aside
             if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.screen.yielded) this.screen.release();
             if (PLACE_KEYS.indexOf(key) >= 0) this._guard('place', () => this._place());
+            else if (key === 'bcPage') { this._bcLoadPages(); this._bcRepaint(); }
             else if (LIVE_KEYS.indexOf(key) >= 0) this.widgets.forEach((x) => { x.last = null; });
             else if (key === 'autoStart') { /* read by main.js at the next start only */ }
             else if (key !== 'demo') this._rebuild(); else this._status();
@@ -798,6 +806,13 @@ class HudApp {
         const extra = {
             // BMW's vehicle state, for the switch-off guard (vehicle_state.js)
             'de.bmw.infrastructure.VehicleCondition': { VehicleCondition: (v) => this.vstate.feed(v) },
+            // the BC button on the left stalk (bc_button.js): the stalk's switches carry BC in bit 64. Every raw
+            // value goes to the press counter; nothing of it is a reading. NOTE: this car may not send the field
+            // yet (Neskuchno's own note); every raw value is logged so a driver can tell us whether it does.
+            'de.bmw.body.Light': {
+                IndicatorSteeringColumn: (v) => this.bc.feed('IndicatorSteeringColumn', v),
+                IndicatorSteeringColumnComplete: (v) => this.bc.feed('IndicatorSteeringColumnComplete', v),
+            },
             // fuel and range (cauliflowermossgrape's live_data, MIT): litres (255 = none) and km (4095 = none)
             'de.bmw.infotainment.KombiIF': {
                 statusRangeTankStatus: (v) => {
@@ -2155,6 +2170,7 @@ class HudApp {
         // "mapLive" holds only while nothing else changes with the map (a widget toggled on mapUp needs the rebuild)
         this.mapLive = layout.mapLive === true && !layout.widgets.some((w) => typeof w.toggle === 'string' && w.toggle.indexOf('mapUp') >= 0);
         this._wazeWant();
+        this.activeLayout = layout;      // the active layout object (for the BC pages count)
         this.layoutSlots = layout.slots || [];
         this.layoutPicks = layout.picks || {};
         this.layoutTheme = layout.theme && THEMES[layout.theme] ? layout.theme : null;
@@ -2448,20 +2464,14 @@ class HudApp {
             c.uniform(ref, 'u_panelB', pn ? [pn[2][0] - w.x, pn[2][1] - w.y, pn[3], 0] : [0, 2, 0, 0]);
             c.uniform(ref, 'u_oval', [isNum(w.holeOval) ? w.holeOval : 0]);
         } else if (w.type === 'mclassic') {
-            // Classic M3 F8X: the whole backdrop in one layer. Dial geometry in target px; cfg = major ticks,
-            // redline start (0..1 of the rev scale) and orange width; scene shift/redline come from settings.
-            const L = w.left || [360, 330, 250], Rg = w.right || [1560, 330, 250], cfg = w.cfg || [17, 9, 0.8, 0.09];
+            // Neskuchno M, ported 1:1: the whole panel in one layer. The geometry (boomerang curves, the arc
+            // superellipse, the car, the bars) and the palette live in the shader; only the live values come as
+            // uniforms. Redline/amber come from the car's settings.
             c.uniform(ref, 'u_size', [w.w, w.h]);
-            c.uniform(ref, 'u_left', [L[0] - w.x, L[1] - w.y, L[2], 0]);
-            c.uniform(ref, 'u_right', [Rg[0] - w.x, Rg[1] - w.y, Rg[2], 0]);
-            const [redFrom] = this._redMarks(MVIEW_RPM);
-            c.uniform(ref, 'u_cfg', [cfg[0], cfg[1], redFrom, cfg[3]]);
-            c.uniform(ref, 'u_night', [this.nightOn ? 1 : 0]);
-            // the two sub-gauges sunk into the dial rims (fuel / coolant)
-            const FG = w.fuelGauge || [360, 538, 96, 22], TG = w.tempGauge || [1560, 538, 96, 22];
-            c.uniform(ref, 'u_fuelGauge', [FG[0] - w.x, FG[1] - w.y, FG[2], FG[3]]);
-            c.uniform(ref, 'u_tempGauge', [TG[0] - w.x, TG[1] - w.y, TG[2], TG[3]]);
-            c.uniform(ref, 'u_gaugeVals', [0.6, 0.35]);
+            const [redFrom, amber] = this._redMarks(MVIEW_RPM);
+            c.uniform(ref, 'u_st', [-1, redFrom, amber, 0]);
+            c.uniform(ref, 'u_gv', [-1, -1, 0.8125, 0.75]);
+            c.uniform(ref, 'u_bars', [-1, -1, 1, -1]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -3130,7 +3140,8 @@ class HudApp {
         return Math.min(m.total, m.elapsed + run);
     }
 
-    /** "showWhen": "media" / "!media" (the music panel or what shows instead), "mapUp" / "!mapUp": empty otherwise. */
+    /** "showWhen": "media" / "!media" (the music panel or what shows instead), "mapUp" / "!mapUp": empty otherwise.
+     *  "bcPage": "<theme>:<n>" shows only on that page of that theme's widget (the BC button turns it). */
     _shownNow(w) {
         const sw = w.showWhen;
         if (sw === 'media') return this._mediaOn();
@@ -3138,7 +3149,69 @@ class HudApp {
         if (sw === 'mapUp') return this.setting('mapUp') === true;
         if (sw === '!mapUp') return this.setting('mapUp') !== true;
         if (sw === 'mapMedia') return this.setting('mapUp') === true && !!this.mediaCover;
+        if (typeof sw === 'string' && sw.indexOf('bcPage:') === 0) {
+            const rest = sw.slice(7), i = rest.lastIndexOf(':');
+            const theme = i > 0 ? rest.slice(0, i) : this.themeName, page = i > 0 ? Number(rest.slice(i + 1)) : Number(rest);
+            return this._bcPageOf(theme) === page;
+        }
         return true;
+    }
+
+    /** The BC pages shown in this theme (a layout's "_bcPages" count, or 1 when it has none). */
+    _bcPageCount() {
+        const l = this.activeLayout;
+        return l && l._bcPages > 1 ? l._bcPages : 1;
+    }
+
+    /** The page index this theme's widget shows now (0-based). */
+    _bcPageOf(theme) {
+        const k = theme || this.themeName, c = this._bcPageCount();
+        const p = this.bcPage[k] || 0;
+        return c > 0 ? ((p % c) + c) % c : 0;
+    }
+
+    /** A short press of BC (bc_button.js): turn the shown theme's widget to its next page. Read only. */
+    _bcPress(held, field) {
+        const say = (m) => this.log.info('BC press (' + held + ' ms, ' + field + '): ' + m);
+        if (this.setting('bcButton') === false) return say('the BC button is off in the settings');
+        const c = this._bcPageCount();
+        if (c <= 1) return say('this theme shows no widget pages');
+        const k = this.themeName, cur = this._bcPageOf(k), next = (cur + 1) % c;
+        this.bcPage[k] = next;
+        try { this.ctx.settings.set('bcPage', this.bcPagesText()); } catch (e) { /* not fatal */ }
+        say(k + ' page ' + (next + 1) + ' of ' + c);
+        this._bcRepaint();
+    }
+
+    /** The per-theme pages as the settings keep them: "mclassic:1 gt3:2 ...". */
+    bcPagesText() {
+        return Object.keys(this.bcPage).map((k) => k + ':' + this.bcPage[k]).join(' ');
+    }
+
+    /** Fill this.bcPage from the settings text ("theme:page theme:page ..."). */
+    _bcLoadPages() {
+        const txt = String(this.setting('bcPage') || '');
+        this.bcPage = {};
+        txt.split(/[\s,]+/).forEach((x) => {
+            const m = /^([A-Za-z0-9_]+):(\d+)$/.exec(x);
+            if (m) this.bcPage[m[1]] = Number(m[2]);
+        });
+    }
+
+    /** Repaint after a page change: drop each text widget's cache so the next tick recomputes and redraws it. */
+    _bcRepaint() {
+        try {
+            for (const x of this.widgets.values()) {
+                if (x.sheet) continue;
+                if (x.w.type === 'text' || x.w.type === 'textbox') x.last = null;
+            }
+        } catch (e) { this.log.warn('BC repaint: ' + (e && e.message || e)); }
+    }
+
+    /** The BC button's raw-value log: a line the first time a field appears, then a sample while unknown. */
+    _bcLog(m) {
+        this.log.info(m);
+        if (this._bcRawNote !== m) this._bcRawNote = m;
     }
 
     /**
@@ -3749,38 +3822,27 @@ class HudApp {
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
         } else if (w.type === 'mclassic') {
-            const us = this.setting('units') === 'us';
-            const sp = this._raw('speed'), rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            // Neskuchno M, ported 1:1: rpm along the boomerang rim, coolant / oil arcs, the average bars.
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-            const spdMax = (w.spdMax || {})[us ? 'us' : 'metric'] || 320;
-            const fuel = this._raw('fuel'), cool = this._raw('coolant');
-            const gv = [q(isNum(fuel) ? fuel : 0.6), q(isNum(cool) ? (cool - 50) / 80 : 0.35)];
-            // the speed dial's real scale is non-linear; map km/h to the needle's angular fraction
-            const SPD_PTS = [[20,0.08],[40,0.15],[60,0.22],[80,0.29],[100,0.36],[120,0.43],
-                [150,0.52],[180,0.60],[210,0.68],[240,0.76],[270,0.84],[300,0.92],[360,1.0]];
-            let spdFrac = 0;
-            if (isNum(sp)) {
-                const v = us ? sp * 0.621371 : sp;
-                if (v <= SPD_PTS[0][0]) spdFrac = SPD_PTS[0][1] * v / SPD_PTS[0][0];
-                else {
-                    for (let i = 0; i < SPD_PTS.length - 1; i++) {
-                        if (v <= SPD_PTS[i+1][0]) {
-                            const t = (v - SPD_PTS[i][0]) / (SPD_PTS[i+1][0] - SPD_PTS[i][0]);
-                            spdFrac = SPD_PTS[i][1] + t * (SPD_PTS[i+1][1] - SPD_PTS[i][1]);
-                            break;
-                        }
-                    }
-                    if (!spdFrac) spdFrac = 1;
-                }
-            }
-            const vals = [q(spdFrac), q(isNum(rpm) ? rpm / MVIEW_RPM : 0)];
-            const key = vals.join('|') + '|' + gv.join('|') + '|' + (this.nightOn ? 1 : 0);
+            const fr = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
+            const cool = this._raw('coolant'), oil = this._raw('oil');
+            // the oil's warm mark: a thin line at 80 C on the oil arc (right side only)
+            const warm = isNum(oil) ? q((80 - 50) / (150 - 50)) : -1;
+            const gv = [fr(cool, 50, 130), fr(oil, 50, 150), 0.8125, 0.75];
+            // the average bars: the average speed (this drive) fills the speed bar; the consumption has no
+            // signal on this platform, so its bar stays empty (as the source does without data).
+            const avg = this._avgSpeed();
+            const bars = [-1, isNum(avg) ? q(avg / 100) : -1, 1, warm];
+            const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
+            const [rf, amber] = this._redMarks(MVIEW_RPM);
+            const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
+            const key = [rFrac, gv[0], gv[1], bars[1], warm, rf, flash].join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_speed', [vals[0]]);
-            x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
-            x.c.uniform(x.ref, 'u_night', [this.nightOn ? 1 : 0]);
-            x.c.uniform(x.ref, 'u_gaugeVals', gv);
+            x.c.uniform(x.ref, 'u_st', [rFrac, rf, amber, flash]);
+            x.c.uniform(x.ref, 'u_gv', gv);
+            x.c.uniform(x.ref, 'u_bars', bars);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;
