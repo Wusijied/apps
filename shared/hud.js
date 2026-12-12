@@ -2470,7 +2470,7 @@ class HudApp {
             c.uniform(ref, 'u_size', [w.w, w.h]);
             const [redFrom, amber] = this._redMarks(MVIEW_RPM);
             c.uniform(ref, 'u_st', [-1, redFrom, amber, 0]);
-            c.uniform(ref, 'u_gv', [-1, -1, 0.8125, 0.75]);
+            c.uniform(ref, 'u_gv', [-1, -1, 0.75, 0.75]);   // fuel low mark from 1/4 tank; oil hot mark
             c.uniform(ref, 'u_bars', [-1, -1, 1, -1]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
@@ -3822,14 +3822,17 @@ class HudApp {
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
         } else if (w.type === 'mclassic') {
-            // Neskuchno M, ported 1:1: rpm along the boomerang rim, coolant / oil arcs, the average bars.
+            // Neskuchno M, ported 1:1: rpm along the boomerang rim, fuel / oil arcs, the average bars.
             const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const fr = (v, lo, hi) => (isNum(v) ? q((v - lo) / (hi - lo)) : -1);
-            const cool = this._raw('coolant'), oil = this._raw('oil');
-            // the oil's warm mark: a thin line at 80 C on the oil arc (right side only)
+            const fuel = this._raw('fuel'), oil = this._raw('oil');
+            // the fuel arc runs full at the top (val 0) to empty at the bottom (val 1), so its value is
+            // 1 - fuel; the red low-fuel band starts at 1/4 tank (val 0.75). The oil arc keeps its warm
+            // mark at 80 C (right side only).
             const warm = isNum(oil) ? q((80 - 50) / (150 - 50)) : -1;
-            const gv = [fr(cool, 50, 130), fr(oil, 50, 150), 0.8125, 0.75];
+            const fuelV = isNum(fuel) ? q(1 - Math.min(1, Math.max(0, fuel))) : -1;
+            const gv = [fuelV, fr(oil, 50, 150), 0.75, 0.75];
             // the average bars: the average speed (this drive) fills the speed bar; the consumption has no
             // signal on this platform, so its bar stays empty (as the source does without data).
             const avg = this._avgSpeed();

@@ -4215,8 +4215,10 @@ void main() {
 const MCLASSIC = `// Neskuchno M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look (shaders/bg.glsl wings+road,
 // mside.glsl, mgauge.glsl, shift.glsl rail). One whole-panel "effect" layer (GLSL ES 1.00): panel px 1920x720,
 // v_uv (0,0) top-left, so p = v_uv * u_size is the panel px. Geometry is the source look's fitted constants,
-// colours its palette, hard-coded; only the live values (rpm, coolant, oil, the bars) come as uniforms.
-// Layer order (z): bg -> mside -> mgauge -> shift rail.
+// colours its palette, hard-coded; only the live values (rpm, fuel, oil, the bars) come as uniforms.
+// The lower-left corner arc is a fuel gauge (full at the top, a red low-fuel band at the bottom); the
+// lower-right one stays the oil-temperature arc (blue cold end, red hot end). Layer order (z): bg -> mside
+// -> mgauge -> shift rail.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -4225,7 +4227,7 @@ precision mediump float;
 varying vec2 v_uv;
 uniform vec2 u_size;      // 1920 x 720
 uniform vec4 u_st;        // rpm frac (-1 none), red start, amber start, shift flash (all 0..1)
-uniform vec4 u_gv;        // coolant frac, oil frac, coolant hot-mark frac, oil hot-mark frac
+uniform vec4 u_gv;        // fuel frac (full at the top -> empty at the bottom), oil frac, fuel low-mark frac, oil hot-mark frac
 uniform vec4 u_bars;      // consumption fill, average-speed fill, info alpha, oil warm-mark frac (-1 none)
 
 const float PI = 3.14159265;
@@ -4354,7 +4356,11 @@ vec4 gauges(vec2 p) {
     vec2 a = abs(r) + 0.0001, pw = pow(a, vec2(GN));
     float S = pw.x + pw.y, Rr = pow(S, 1.0 / GN);
     float d = (Rr - 1.0) / length(Rr / S * pw / a / GAS);
-    float L = length(q) * PS, v = (atan(r.y, r.x) - P0) / PS;
+    // The source's mgauge ran its value from the cold end at the BOTTOM to the hot end at the top; the
+    // car's M cluster runs it the other way (the blue cold mark at the top, the red hot end at the
+    // bottom), so the angle is flipped about the mid. 1 - (atan - P0)/PS keeps every marker, the
+    // needle and the hot mark on the same value just on the mirrored arc.
+    float L = length(q) * PS, v = 1.0 - (atan(r.y, r.x) - P0) / PS;
     float val = mix(u_gv.x, u_gv.y, right), on = step(0.0, val), below = on * step(v, val);
     float inA = step(-0.02, v) * step(v, 1.02), tr = cov(abs(d + 11.15) - 3.35) * inA;
     put(acc, vec3(0.22, 0.22, 0.24), cov(abs(d - 10.5) - 0.75) * inA);
@@ -4362,8 +4368,9 @@ vec4 gauges(vec2 p) {
     put(acc, vec3(0.063, 0.071, 0.078), tr * 0.9);
     put(acc, vec3(0.32), cov(abs(v - floor(v * 16.0 + 0.5) / 16.0) * L - 0.8) * cov(abs(d + 11.15) - 2.0) * inA);
     put(acc, INK, cov(abs(v - floor(v * 4.0 + 0.5) / 4.0) * L - 1.1) * tr);
-    put(acc, RED * mix(0.7, 1.0, sstep(-14.5, -3.9, d)), cov(abs(d + 9.2) - 5.3) * step(mix(u_gv.z, u_gv.w, right), v) * inA);
-    put(acc, BLU, cov(abs(d + 4.8) - 2.75) * step(-0.21, v) * step(v, -0.02));
+    put(acc, RED * mix(0.7, 1.0, sstep(-14.5, -3.9, d)), cov(abs(d + 9.2) - 5.3) * step(mix(u_gv.z, u_gv.w, right), v) * inA);   // hot end (right) / low fuel (left)
+    put(acc, BLU, cov(abs(d + 4.8) - 2.75) * step(-0.21, v) * step(v, -0.02) * right);                                            // the oil arc's cold end
+    put(acc, INK, cov(abs(d + 4.8) - 2.75) * step(-0.21, v) * step(v, -0.02) * (1.0 - right));                                   // the fuel arc's full end
     put(acc, INK, cov(abs(v - u_bars.w) * L - 1.2) * cov(abs(d + 11.15) - 5.0) * right * step(0.0, u_bars.w));
     put(acc, mix(vec3(0.24), vec3(0.91, 0.92, 0.94), below), cov(abs(d + 17.8) - 1.1) * inA);
     put(acc, vec3(0.95), exp((d + 18.9) / 11.0) * step(d, -18.9) * inA * mix(0.06, 0.5, below));

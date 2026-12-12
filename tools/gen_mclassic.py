@@ -2,7 +2,7 @@
 """Generate apps/cluster_themes/hud/layouts/mclassic.json.
 
 Neskuchno M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look. The mclassic effect
-shader draws every graphic (the two mirrored boomerang rev counters, the coolant / oil corner
+shader draws every graphic (the two mirrored boomerang rev counters, the fuel / oil corner
 arcs, the top-down car, the average bars, the rail under the gear and the graphite-blue floor
 with its road); the numerals and readings are text widgets at the source look's places.
 
@@ -98,12 +98,13 @@ text(1111 + 45, 467, 90, 29, "{{u:speedLc}}", "m_tiny", "dim", "left", conn=1)
 # ---- the rev counters' unit at the right one's foot (the source's bstL slot) ----
 text(1354 + 85, 613.1, 170, 20, "1/min x 1000", "m_tiny", "dim", "left", conn=1)
 
-# ---- coolant / oil corner arcs: the word over the arc's top (wr4 / wr5), the reading inside it
-#      (mCoolV / mOilV) and the degree sign under it (mCoolL / mOilL) ----
-text(63 + 50, 463, 100, 16, "COOLANT", "m_label", "dim", "center", conn=1)
+# ---- fuel / oil corner arcs: the word over the arc's top (wr4 / wr5), the reading inside it
+#      (mFuelV / mOilV) and its unit under it (mFuelL / mOilL). The fuel reading is a percent
+#      ({{fuelPct}}); the oil reading keeps its degree sign. ----
+text(63 + 50, 463, 100, 16, "FUEL", "m_label", "dim", "center", conn=1)
 text(1757 + 50, 463, 100, 16, "OIL", "m_label", "dim", "center", conn=1)
-text(81 + 40, 531.6, 80, 28, "{{coolant}}", "m_label", "fg", "right", conn=1)
-text(100 + 30, 563, 60, 24, "\u00b0C", "m_label", "dim", "right", conn=1)
+text(81 + 40, 531.6, 80, 28, "{{fuelPct}}", "m_label", "fg", "right", conn=1)
+text(100 + 30, 563, 60, 24, "%", "m_label", "dim", "right", conn=1)
 text(1759 + 40, 531.6, 80, 28, "{{oil}}", "m_label", "fg", "left", conn=1)
 text(1760 + 30, 563, 60, 24, "\u00b0C", "m_label", "dim", "left", conn=1)
 
@@ -146,7 +147,7 @@ doc = {
     "_bcPages": 3,
     "_about": "Neskuchno's M cluster, ported 1:1 from sargsyanvlad/neskuchno's M look: two mirrored "
               "boomerang rev counters (fitted hyperbola edges, a brushed-fibre band lit to the rpm, a red "
-              "marker with an amber strip and a red end), the coolant arc in the lower-left corner and the "
+              "marker with an amber strip and a red end), the fuel arc in the lower-left corner and the "
               "oil arc mirrored in the lower-right (superellipse rim, dark track, lit inner line, red needle), "
               "a top-down car with its tyre pressures and temperatures in the left wing, the average consumption / "
               "speed bars in the right wing, and the rail under the gear. The drive mode, the rev counters' unit, "
