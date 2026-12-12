@@ -10,6 +10,13 @@ with its road); the numerals and readings are text widgets at the source look's 
 
 Panel px = layer px: the effect widget covers the whole 1920x720 panel, so the shader's
 geometry constants (M_SIDE, M_F, MG of the source) are used unchanged.
+
+Text slots are the source look's own (shared/nsk_model.js): M_SLOTS (mGear, mSpeed, mUnit,
+mCool*, mOil*), M_WR (wr0..wr5), the side info layout (the tyres round the car in the left
+wing, the averages over their bars in the right wing), the drive label (drv), the rev
+counters' unit (bstL) and the scale numerals (_mScaleSlots). neskuchno's SLM slots put their
+left end at x and the cap's middle at cy; SLJ slots put their middle at cx. Here `text()`
+takes a slot's middle, so an SLM slot (x, cy, w) becomes cx = x + w/2.
 """
 import json, math, sys
 
@@ -22,7 +29,6 @@ Y_T, Y_B = 118, 612
 KF = [1.2371292320, -0.0021362989, 0.0001677419, 0.0225759726]
 COWL_X = 730
 TOP = 8                     # the scale's top thousand (8); rpmMax rounded up to an even thousand
-N_CAP = 28                  # the rev numerals' cap px
 
 
 def hyp(k, y):
@@ -81,29 +87,56 @@ for k in (0, 2, 4, 6, 7):
     text(cx, cy, 44, 38, str(kk), "m_num", "fg", "center", conn=0)
     text(1920 - cx, cy, 44, 38, str(kk), "m_num", "fg", "center", conn=0)
 
+# ---- the drive mode over the gear (the source's drv slot; its name comes from the car) ----
+text(960, 182.4, 460, 26, "{{mode}}", "m_label", "fg", "center", conn=1)
+
 # ---- gear over the speed, the speed and km/h (M_SLOTS) ----
 text(960, 340, 200, 110, "{{gear}}", "m_gear", "fg", "center", conn=1)
 text(960, 481.2, 320, 82, "{{speed}}", "m_speed", "fg", "center", conn=1)
-text(1111 + 45, 467, 90, 29, "{{u:speedLc}}", "m_tiny", "dim", "center", conn=1)
+text(1111 + 45, 467, 90, 29, "{{u:speedLc}}", "m_tiny", "dim", "left", conn=1)
 
-# ---- coolant / oil labels and readings at the corner arcs (M_SLOTS) ----
-# the label right of the left arc, the value under it; the right side is the mirror image
-text(160 - 60, 563, 120, 24, "COOLANT", "m_label", "dim", "right", conn=1)
-text(161 - 40, 531.6, 80, 24, "{{coolant}}\u00b0C", "m_label", "fg", "right", conn=1)
-text(1760 + 30, 563, 60, 24, "OIL", "m_label", "dim", "left", conn=1)
-text(1759 + 40, 531.6, 80, 24, "{{oil}}\u00b0C", "m_label", "fg", "left", conn=1)
+# ---- the rev counters' unit at the right one's foot (the source's bstL slot) ----
+text(1354 + 85, 613.1, 170, 20, "1/min x 1000", "m_tiny", "dim", "left", conn=1)
 
-# ---- the tyre temperatures round the car (M_WR wr0..wr3) ----
-for label, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 343), ("{{tyreT:FR}}\u00b0C", 439, 343),
-                      ("{{tyreT:RL}}\u00b0C", 205, 430), ("{{tyreT:RR}}\u00b0C", 439, 430)]:
-    text(cx, cy, 66, 29, label, "m_tiny", "dim", "center", conn=1)
+# ---- coolant / oil corner arcs: the word over the arc's top (wr4 / wr5), the reading inside it
+#      (mCoolV / mOilV) and the degree sign under it (mCoolL / mOilL) ----
+text(63 + 50, 463, 100, 16, "COOLANT", "m_label", "dim", "center", conn=1)
+text(1757 + 50, 463, 100, 16, "OIL", "m_label", "dim", "center", conn=1)
+text(81 + 40, 531.6, 80, 28, "{{coolant}}", "m_label", "fg", "right", conn=1)
+text(100 + 30, 563, 60, 24, "\u00b0C", "m_label", "dim", "right", conn=1)
+text(1759 + 40, 531.6, 80, 28, "{{oil}}", "m_label", "fg", "left", conn=1)
+text(1760 + 30, 563, 60, 24, "\u00b0C", "m_label", "dim", "left", conn=1)
 
-# ---- the right wing's page (the BC button turns it): the source's averages / trip / media ----
-text(1503.2 + 108, 286.2 - 33, 217, 26, "l/100km", "m_tiny", "dim", "center", conn=1, showWhen="bcPage:mclassic:0")
-text(1503.2 + 108, 405.4 - 33, 217, 26, "{{u:speedLc}}", "m_tiny", "dim", "center", conn=1, showWhen="bcPage:mclassic:0")
-text(1503.2 + 108, 286.2 - 33, 217, 26, "TRIP", "m_label", "dim", "center", conn=1, showWhen="bcPage:mclassic:1")
-text(1503.2 + 108, 405.4 - 33, 217, 26, "{{time}}", "m_val", "dim", "center", conn=1, showWhen="bcPage:mclassic:1")
-text(1503.2 + 108, 286.2 - 33, 217, 26, "NOW PLAYING", "m_label", "dim", "center", conn=1, showWhen="bcPage:mclassic:2")
+# ---- the left wing: TYRES over the top-down car, each pressure beside its wheel (SLJ, Jost in the
+#      source) with its temperature under it (M_WR wr0..wr3). The source writes "TYRES . BAR"; the
+#      M label font here has no middle dot, so a slash stands in. ----
+text(318.8, 258, 170, 18, "TYRES / BAR", "m_label", "dim", "center", conn=1)
+for t, cx, cy in [("{{tyreP:FL}}", 194, 316), ("{{tyreP:FR}}", 441, 316),
+                  ("{{tyreP:RL}}", 194, 403), ("{{tyreP:RR}}", 441, 403)]:
+    text(cx, cy, 90, 28, t, "m_tiny", "fg", "right" if cx < 300 else "left", conn=1)
+for t, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 343), ("{{tyreT:FR}}\u00b0C", 439, 343),
+                  ("{{tyreT:RL}}\u00b0C", 205, 430), ("{{tyreT:RR}}\u00b0C", 439, 430)]:
+    text(cx, cy, 66, 22, t, "m_tiny", "dim", "right" if cx < 300 else "left", conn=1)
+
+# ---- the right wing's page (the BC button turns it). Page 0: the averages over their bars; page 1:
+#      the trip; page 2: now playing. The source labels the averages with an empty-set sign; the M
+#      fonts here have none, so the label is the unit alone. The consumption the car does not yet
+#      publish is left blank (its bar still fills once the signal is wired). ----
+P0 = "bcPage:mclassic:0"; P1 = "bcPage:mclassic:1"; P2 = "bcPage:mclassic:2"
+text(1576, 262, 170, 18, "l/100 km", "m_tiny", "dim", "left", conn=1, showWhen=P0)
+text(1584, 382, 170, 18, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P0)
+text(1668, 377.3, 120, 28, "{{avgSpeed}}", "m_tiny", "fg", "right", conn=1, showWhen=P0)
+# the bars' scales: 0, half, all (the source's _mScaleSlots on the averages' page)
+for lab, cx, cy in [("0", 1504.2, 312.9), ("10", 1614.1, 312.9), ("20", 1718.0, 312.9),
+                    ("0", 1504.2, 434.9), ("50", 1614.1, 434.9), ("100", 1718.0, 434.9)]:
+    text(cx, cy, 60, 22, lab, "m_tiny", "dim", "center", conn=1, showWhen=P0)
+# page 1: the trip (the clock here; the trip's km and hours want the Kombi signal)
+text(1576, 262, 170, 18, "TRIP", "m_label", "dim", "left", conn=1, showWhen=P1)
+text(1584, 382, 170, 18, "TIME", "m_label", "dim", "left", conn=1, showWhen=P1)
+text(1668, 377.3, 120, 28, "{{time}}", "m_val", "fg", "right", conn=1, showWhen=P1)
+# page 2: now playing
+text(1576, 262, 170, 18, "NOW PLAYING", "m_label", "dim", "left", conn=1, showWhen=P2)
+text(1668, 377.3, 120, 28, "{{mediaTitle}}", "m_tiny", "fg", "right", conn=1, showWhen=P2)
 
 doc = {
     "schemaVersion": 2,
@@ -115,10 +148,11 @@ doc = {
               "boomerang rev counters (fitted hyperbola edges, a brushed-fibre band lit to the rpm, a red "
               "marker with an amber strip and a red end), the coolant arc in the lower-left corner and the "
               "oil arc mirrored in the lower-right (superellipse rim, dark track, lit inner line, red needle), "
-              "a top-down car with its four tyre readouts in the left wing, the average consumption / speed "
-              "bars in the right wing, and the rail under the gear. The whole look is one mclassic effect "
-              "layer; the numerals and readings are text widgets. The BC button turns the right wing's page "
-              "(averages / trip / now playing). Generated by tools/gen_mclassic.py.",
+              "a top-down car with its tyre pressures and temperatures in the left wing, the average consumption / "
+              "speed bars in the right wing, and the rail under the gear. The drive mode, the rev counters' unit, "
+              "the gear, the speed, km/h, the corner-arc readings and the wing readings are text widgets. The BC "
+              "button turns the right wing's page (averages / trip / now playing). Generated by "
+              "tools/gen_mclassic.py.",
     "widgets": w,
 }
 
