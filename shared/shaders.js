@@ -4562,18 +4562,37 @@ void main() {
     float pg = u_st.w;
     // average (page 1) and trip (page 2): a rule under the heading at y 250.
     // The now-playing page (0) is a clean title / song / artist stack, with no rules at all.
+    // Page 3 is the map: no rules here; the left pentagon is cut out below so Waze shows through.
     if (pg > 0.5 && pg < 2.5) wline(wl, p, 185.0, 475.0, 250.0, 0.0);
     // page 1 (average): a second rule under the km/h label at y 358
     if (pg > 0.5 && pg < 1.5) wline(wl, p, 185.0, 475.0, 358.0, 0.0);
     scene = over(finP(wl), scene);
 
-    // the BC page dots under the widget (source IS_WC.dots: x 330, y 500, DOTS.gap 12, three dots).
+    // page 3 — the BC map page: cut only the LEFT pentagon of the six-sided plate (the face left of
+    // the g1 slant, where the BC widget sits) to a see-through window, so the hosted Waze map fills
+    // that half of the frame while the right half keeps its gauges. max(dA, g1) = hexagon ∩ g1-left-half.
+    if (pg > 2.5) {
+        const vec2 L = vec2(47.4120, 382.6400), R = vec2(1311.8920, 308.7200);
+        const float TOPY = 106.0, BOTY = 582.0, TL = 217.6520, BL = 224.3720, TR = 1193.1720, BR = 1158.4520;
+        const float G1 = 867.2520;
+        float k = 0.563, nk = inversesqrt(1.0 + k * k);
+        float dA = max(max(TOPY - p.y, p.y - BOTY), max(max(hp(p, L, vec2(TL, TOPY)), hp(p, vec2(TR, TOPY), R)),
+            max(hp(p, R, vec2(BR, BOTY)), hp(p, vec2(BL, BOTY), L))));
+        float g1 = (p.x + (p.y - TOPY) * k - G1) * nk;   // < 0 on the left pentagon
+        float dPent = max(dA, g1);                        // left pentagon SDF (intersection)
+        scene.a *= smoothstep(-3.0, -0.5, dPent);         // pentagon face gone, a hairline of its edge kept
+    }
+
+    // the BC page dots under the widget (source IS_WC.dots: x 330, y 500, DOTS.gap 12, four dots).
     // u_st.w carries the current page; the active dot is red, the others a dim blue-grey.
+    // Hidden on the map page so they don't sit on the map.
     vec4 dots = vec4(0.0);
-    for (int i = 0; i < 3; i++) {
-        float dx = length(p - vec2(330.0 + (float(i) - 1.0) * 12.0, 500.0));
-        float on = 1.0 - step(0.5, abs(float(i) - u_st.w));
-        put(dots, mix(vec3(0.28, 0.32, 0.40), RED, on), cov(dx - 2.3));
+    if (pg < 2.5) {
+        for (int i = 0; i < 4; i++) {
+            float dx = length(p - vec2(318.0 + float(i) * 8.0, 500.0));
+            float on = 1.0 - step(0.5, abs(float(i) - u_st.w));
+            put(dots, mix(vec3(0.28, 0.32, 0.40), RED, on), cov(dx - 2.3));
+        }
     }
     gl_FragColor = over(finP(dots), scene);
 }

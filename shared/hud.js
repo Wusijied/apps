@@ -1057,10 +1057,13 @@ class HudApp {
         this.screen.start();
     }
 
-    /** Waze's map on the panel only while the setting is on and the theme shown has a map window. */
+    /** Waze's map on the panel while the setting is on and a map window is open: the cluster's mapUp window,
+     *  or a BC page whose holeWhen is "bcPage:<theme>:<n>" and is on the current page. */
     _wazeWant() {
         if (!this.waze) return;
-        const on = !!(this.started && this.setting('mapInTheme') === true && this.mapLayout);
+        const bcHole = !!(this.activeLayout && this.activeLayout.widgets.some((w) =>
+            /^bcPage:/.test(String(w.holeWhen)) && this._holeAllowed(w) && this._holeOn(w)));
+        const on = !!(this.started && this.setting('mapInTheme') === true && (bcHole || this.mapLayout));
         this.waze.want(on);
         this._mapHost(on ? this.mapRect : null);
     }
@@ -1071,7 +1074,7 @@ class HudApp {
      * window, 1:1, or scaled down to fit the map where the window is bigger, centred where it was. Null under 64x32.
      */
     _mapHostRect(layout) {
-        const w = layout.widgets.find((x) => x.holeWhen === 'mapUp' && this._holeAllowed(x)
+        const w = layout.widgets.find((x) => (x.holeWhen === 'mapUp' || /^bcPage:/.test(String(x.holeWhen))) && this._holeAllowed(x)
             && Array.isArray(x.hole) && x.hole.length === 4 && x.hole.every(isNum));
         if (!w) return null;
         const inset = isNum(w.holeInset) ? w.holeInset : 6;
@@ -2164,17 +2167,17 @@ class HudApp {
             return;
         }
         this.problem = null;
-        this.mapLayout = layout.widgets.some((w) => w.holeWhen === 'mapUp' && this._holeAllowed(w));
+        this.mapLayout = this._layoutHasHole(layout);
         this.mapRect = this.mapLayout ? this._mapHostRect(layout) : null;
         // "mapLive" holds only while nothing else changes with the map (a widget toggled on mapUp needs the rebuild)
         this.mapLive = layout.mapLive === true && !layout.widgets.some((w) => typeof w.toggle === 'string' && w.toggle.indexOf('mapUp') >= 0);
-        this._wazeWant();
         this.activeLayout = layout;      // the active layout object (for the BC pages count)
         this.layoutSlots = layout.slots || [];
         this.layoutPicks = layout.picks || {};
         this.layoutTheme = layout.theme && THEMES[layout.theme] ? layout.theme : null;
         this.themeName = this._themeName();
         this.theme = THEMES[this.themeName] || THEMES.classic;
+        this._wazeWant();
         this.hudHoliday = this._hudHoliday();      // the HUD's holiday colours (hud_holiday.js), null for none
         if (this.hudHoliday) this.theme = hudHoliday.theme(this.theme, this.hudHoliday);
         this.nightOn = this._nightDim();
@@ -3008,9 +3011,25 @@ class HudApp {
             && !(b.toggle && !this._toggleOn(b.toggle))).slice(0, TILE_MAX);
     }
 
+    /**
+     * Whether a widget's map hole is on. holeWhen: true | a bool setting name ("mapUp") |
+     * "bcPage:N" / "bcPage:<theme>:N" (on only while that theme's BC widget is on page N).
+     * The map-in-theme setting still gates the actual host in _wazeWant().
+     */
+    _holeOn(w) {
+        const hw = w.holeWhen;
+        if (hw === true) return true;
+        if (typeof hw === 'string') {
+            const m = /^bcPage:(?:([\w]+):)?(\d+)$/.exec(hw);
+            if (m) return this._bcPageOf(m[1] || w.holeTheme || null) === Number(m[2]);
+            return this.setting(hw) === true;
+        }
+        return false;
+    }
+
     /** A widget's map hole in layer px, inset by "holeInset" (6) a side, while "holeWhen" is on; else no hole. */
     _hole(w) {
-        const on = this._holeAllowed(w) && (w.holeWhen === true || (w.holeWhen && this.setting(w.holeWhen) === true));
+        const on = this._holeAllowed(w) && this._holeOn(w);
         const h = w.hole && on ? w.hole : null;
         if (!h) return [0, 0, 0, 0];
         const inset = isNum(w.holeInset) ? w.holeInset : 6;
@@ -3018,6 +3037,12 @@ class HudApp {
     }
 
     _holeAllowed(w) { return !w.holeIf || this._toggleOn(w.holeIf); }
+
+    /** True when this layout has any widget whose hole can open (mapUp setting or a BC page). */
+    _layoutHasHole(layout) {
+        return layout.widgets.some((w) => Array.isArray(w.hole) && w.hole.length === 4
+            && this._holeAllowed(w) && (w.holeWhen === 'mapUp' || /^bcPage:/.test(String(w.holeWhen))));
+    }
 
     _holeRadius(w) { return isNum(w.holeRadius) ? w.holeRadius : 28; }
 
@@ -3160,6 +3185,8 @@ class HudApp {
         try { this.ctx.settings.set('bcPage', this.bcPagesText()); } catch (e) { /* not fatal */ }
         say(k + ' page ' + (next + 1) + ' of ' + c);
         this._bcRepaint();
+        // a BC map page opens / closes the map window: re-evaluate the map host
+        if (this.activeLayout && this.activeLayout.widgets.some((w) => /^bcPage:/.test(String(w.holeWhen)))) this._wazeWant();
     }
 
     /** The per-theme pages as the settings keep them: "mclassic:1 gt3:2 ...". */
