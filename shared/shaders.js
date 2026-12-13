@@ -4362,6 +4362,21 @@ vec4 gauges(vec2 p) {
     if (pg > 0.5 && pg < 1.5) {
         wline(acc, p, 1503.2, 1721.0, 272.0, 0.0);                   // average: heading rule
         wline(acc, p, 1503.2, 1721.0, 386.0, 0.0);                   // average: second scale rule
+        // live pointers at each value's place: u_bars.x is consumption over 0..20 L/100km,
+        // u_bars.y the average speed over 0..100 km/h. The tick labels sit at x 1517 (=0)
+        // and x 1707 (=max), so map the fill onto that span.
+        if (u_bars.x >= 0.0) {
+            float cx = 1517.0 + clamp(u_bars.x, 0.0, 1.0) * 190.0;
+            float tip = abs(p.x - cx) * 0.55 + (p.y - 268.0);
+            put(acc, INK, cov(tip) * step(266.0, p.y) * step(p.y, 276.0));
+            put(acc, INK, cov(abs(p.x - cx) - 1.0) * step(276.0, p.y) * step(p.y, 281.0));
+        }
+        if (u_bars.y >= 0.0) {
+            float cx = 1517.0 + clamp(u_bars.y, 0.0, 1.0) * 190.0;
+            float tip = abs(p.x - cx) * 0.55 + (p.y - 382.0);
+            put(acc, INK, cov(tip) * step(380.0, p.y) * step(p.y, 390.0));
+            put(acc, INK, cov(abs(p.x - cx) - 1.0) * step(390.0, p.y) * step(p.y, 395.0));
+        }
     } else if (pg > 1.5) {
         wline(acc, p, 1503.2, 1721.0, 272.0, 0.0);                   // trip: heading rule
     }
@@ -4486,9 +4501,10 @@ vec4 plate(vec2 p) {
     put(acc, BLU, cov(min(abs(g1 - 5.2), abs(g2 - 3.6)) - 0.6) * inA * 0.75);
     put(acc, BLU, cov(min(abs(p.y - BANDT), abs(p.y - BANDB)) - 0.7) * step(4.5, g1) * step(g2, -3.0) * inA * 0.8);
     carIcon(acc, q - vec2(0.0, 7.83), 1.4, u_gv.z);
+    // the leaning drive-mode box: half height 22 (was 16.5), corner 7; u_gv.w is its live half width.
     vec2 d = vec2(p.x - 116.0 + (p.y - 615.0) * k, p.y - 615.0);
-    float bx = sdBox(d, vec2(u_gv.w, 16.5), 5.0);
-    put(acc, INK * 0.85, (cov(abs(bx) - 0.7) + exp(-abs(bx) / 3.0) * 0.2) * step(1.0, u_gv.w));
+    float bx = sdBox(d, vec2(u_gv.w, 22.0), 7.0);
+    put(acc, INK * 0.85, (cov(abs(bx) - 1.0) + exp(-abs(bx) / 3.0) * 0.2) * step(1.0, u_gv.w));
     return acc;
 }
 
@@ -4565,7 +4581,24 @@ void main() {
     // Page 3 is the map: no rules here; the left pentagon is cut out below so Waze shows through.
     if (pg > 0.5 && pg < 2.5) wline(wl, p, 185.0, 475.0, 250.0, 0.0);
     // page 1 (average): a second rule under the km/h label at y 358
-    if (pg > 0.5 && pg < 1.5) wline(wl, p, 185.0, 475.0, 358.0, 0.0);
+    if (pg > 0.5 && pg < 1.5) {
+        wline(wl, p, 185.0, 475.0, 358.0, 0.0);
+        // live pointers: a small down-arrow on each rule at the value's place. u_pw.z is the
+        // consumption fill over 0..20 L/100km, u_pw.w the average-speed fill over 0..100 km/h;
+        // the rule's tick labels sit at x 204 (=0) .. 456 (=max), so map fill onto that span.
+        if (u_pw.z >= 0.0) {
+            float cx = 204.0 + clamp(u_pw.z, 0.0, 1.0) * 252.0;
+            float tip = abs(p.x - cx) * 0.55 + (p.y - 246.0);
+            put(wl, WLINE, cov(tip) * step(244.0, p.y) * step(p.y, 254.0));
+            put(wl, WLINE, cov(abs(p.x - cx) - 1.0) * step(254.0, p.y) * step(p.y, 259.0));
+        }
+        if (u_pw.w >= 0.0) {
+            float cx = 204.0 + clamp(u_pw.w, 0.0, 1.0) * 252.0;
+            float tip = abs(p.x - cx) * 0.55 + (p.y - 354.0);
+            put(wl, WLINE, cov(tip) * step(352.0, p.y) * step(p.y, 362.0));
+            put(wl, WLINE, cov(abs(p.x - cx) - 1.0) * step(362.0, p.y) * step(p.y, 367.0));
+        }
+    }
     scene = over(finP(wl), scene);
 
     // page 3 — the BC map page: cut only the LEFT pentagon of the six-sided plate (the face left of

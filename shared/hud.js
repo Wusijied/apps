@@ -567,6 +567,8 @@ class HudApp {
         this.tripKm = 0;                 // this drive (since the app started with the car): km driven and
         this.tripMs = 0;                 // ms moving, for {{avgSpeed}}
         this.tripT = 0;
+        this.fuelUsed = 0;               // litres burned this drive, for {{avgCons}} (true average consumption)
+        this.fuelLPrev = null;           // last tank reading, to tell refuelling apart from burning fuel
         this.driveMode = null;           // 'comfort' | 'sport' | 'eco', once the car has said
         this.driveRaw = null;            // a drive mode value the car sent that we don't know (shown in the status)
         this.driveVariant = null;        // 'plus' (Sport+ / Comfort+ / Eco Pro+), 'individual', 'adaptive' (Comfort), or null
@@ -816,7 +818,13 @@ class HudApp {
             'de.bmw.infotainment.KombiIF': {
                 statusRangeTankStatus: (v) => {
                     const f = v && v.fluidLevelFuelTank, r = v && v.range;
-                    this.fuelL = isNum(f) && f >= 0 && f < 255 ? f : null;
+                    const next = isNum(f) && f >= 0 && f < 255 ? f : null;
+                    // the tank only ever goes down while driving; a jump up means a refill, so restart
+                    // this drive's fuel tally. Otherwise accumulate what burned for {{avgCons}}.
+                    if (isNum(next) && isNum(this.fuelLPrev) && next < this.fuelLPrev) this.fuelUsed += this.fuelLPrev - next;
+                    else if (isNum(next) && isNum(this.fuelLPrev) && next > this.fuelLPrev + 1) this.fuelUsed = 0;
+                    this.fuelLPrev = next;
+                    this.fuelL = next;
                     this.rangeKm = isNum(r) && r >= 0 && r < 4095 ? r : null;
                 },
             },
@@ -1964,12 +1972,19 @@ class HudApp {
             case 'u:speedLc': return us ? 'mph' : 'km/h';
             case 'u:distLc': return us ? 'mi' : 'km';
             case 'u:dist': return us ? 'MI' : 'KM';
-            case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
+            case 'avgSpeed': {
+                let v = this._avgSpeed();
+                // before the first minute there's no stable average yet: show the live speed instead of '--'
+                if (!isNum(v)) v = this._raw('speed');
+                return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0);
+            }
+            case 'avgCons': { const v = this._avgCons(); return fix(isNum(v) ? v : v, 1); }
             // this drive's elapsed time as h.mm (e.g. 6.47 = 6 h 47 min), for the ID8 trip widget.
             case 'tripTime': {
                 const mins = Math.floor(this.tripMs / 60000);
                 if (this.car.data().demo) return '6.47';
-                return mins < 1 ? '--' : Math.floor(mins / 60) + '.' + pad2(mins % 60);
+                // from the very first movement show elapsed time (0.00 while under a minute), not '--'
+                return Math.floor(mins / 60) + '.' + pad2(mins % 60);
             }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'evRange': { const v = this._raw('hvSoc'); return isNum(v) ? fix(v * 0.5 * (us ? 0.621371 : 1), 0) : '--'; }
@@ -3277,6 +3292,22 @@ class HudApp {
         return this.tripMs >= 60000 ? this.tripKm / (this.tripMs / 3600000) : null;
     }
 
+    /**
+     * L/100km: this drive's average consumption. Best case is fuel burned over distance (both from the
+     * car). If the tank only just started reporting, fall back to the tank/range estimate, and on the
+     * demo return a plausible value — the old ID8 average page had a hard-coded '--' because this
+     * platform has no consumption sensor, but the two signals it does send are enough to derive one.
+     */
+    _avgCons() {
+        if (this.car.data().demo) return 9.4;
+        if (isNum(this.fuelUsed) && isNum(this.tripKm) && this.fuelUsed >= 0 && this.tripKm >= 0.3)
+            return this.fuelUsed / this.tripKm * 100;
+        // estimate from what's left: litres in tank over the range it still promises
+        if (isNum(this.fuelL) && isNum(this.rangeKm) && this.rangeKm > 1 && this.fuelL > 0)
+            return this.fuelL / this.rangeKm * 100;
+        return null;
+    }
+
     /** BMW-like tach: a 120 ms filter, and a readout that moves in 50 rpm steps, only by 40 rpm or more. */
     _smoothRpm(now) {
         const test = this._testRpm(now);
@@ -3784,15 +3815,15 @@ class HudApp {
             const warm = isNum(oil) ? q((80 - 50) / (150 - 50)) : -1;
             const fuelV = isNum(fuel) ? q(1 - Math.min(1, Math.max(0, fuel))) : -1;
             const gv = [fuelV, fr(oil, 50, 150), 0.75, 0.75];
-            // the average bars: the average speed (this drive) fills the speed bar; the consumption has no
-            // signal on this platform, so its bar stays empty (as the source does without data).
-            const avg = this._avgSpeed();
-            const bars = [-1, isNum(avg) ? q(avg / 100) : -1, 1, warm];
+            // the average bars: this drive's consumption over 0..20 L/100km and average speed over
+            // 0..100 km/h fill the two scale rules; the shader draws a pointer at each value.
+            const avg = this._avgSpeed(), cons = this._avgCons();
+            const bars = [isNum(cons) ? q(cons / 20) : -1, isNum(avg) ? q(avg / 100) : -1, 1, warm];
             const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
             const [rf, amber] = this._redMarks(MVIEW_RPM);
             const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
             const page = this._bcPageOf('mclassic');
-            const key = [rFrac, gv[0], gv[1], bars[1], warm, rf, flash, page].join('|');
+            const key = [rFrac, gv[0], gv[1], bars[0], bars[1], warm, rf, flash, page].join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, amber, flash]);
@@ -3814,17 +3845,23 @@ class HudApp {
             // power (PS = torque x rpm / 7023.5) and torque shares of the xDrive40i's peaks (340 PS / 450 Nm)
             const sh = (v, top) => (isNum(v) ? q(v / top) : -1);
             const ps = isNum(torque) && isNum(rpm) ? torque * rpm / 7023.5 : null;
-            const pw = [sh(ps, 340), sh(torque, 450), 0, 0];
+            // u_pw.zw carry the average-page fills: consumption over 0..20 L/100km and average speed
+            // over 0..100 km/h, so the shader can draw the live pointer on each scale rule.
+            const cons = this._avgCons(), avgSp = this._avgSpeed();
+            const pw = [sh(ps, 340), sh(torque, 450),
+                isNum(cons) ? q(cons / 20) : -1, isNum(avgSp) ? q(avgSp / 100) : -1];
             // the real-car BC pages (now playing / average / trip) never show the car; the drive box is
             // as wide as the mode name needs. The page index still feeds the dots and the widget rules.
             const page = this._bcPageOf('id8sport');
             const car = 0;
             const mode = this._token('mode') || '';
-            const boxHalf = mode ? Array.from(mode).reduce((a, c) => a + (/[A-Z0-9]/.test(c) ? 0.9 : 0.4), 0) * 12.5 / 2 + 15 : 0;
+            // drive-mode box half width, fitted to the enlarged m_label_lg glyphs (~26 px per uppercase
+            // letter plus 16 px of margin): COMFORT -> ~98 px half width, i.e. a 196 px-wide box.
+            const boxHalf = mode ? Array.from(mode).reduce((a, c) => a + (/[A-Z0-9]/.test(c) ? 0.9 : 0.4), 0) * 26 / 2 + 16 : 0;
             const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
             const [rf] = this._redMarks(MVIEW_RPM);
             const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
-            const key = [rFrac, rf, flash, cg, fg, pw[0], pw[1], car, boxHalf, page].join('|');
+            const key = [rFrac, rf, flash, cg, fg, pw[0], pw[1], pw[2], pw[3], car, boxHalf, page].join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, page]);

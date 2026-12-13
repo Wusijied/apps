@@ -53,7 +53,7 @@ def add(d):
 # so a box shorter than the font's cell height clips the glyphs' feet — that is why the car showed
 # the "RPM X 1000", the gauge labels, the BC labels and the scale digits only half-height. Keep every
 # text box at least its font's cell height + 2; `cy` stays the visual centre, the box grows around it.
-CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_tiny": 32,
+CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_label_lg": 28, "m_tiny": 32,
          "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
 
 
@@ -118,8 +118,9 @@ for j, labs in ((0, [("160", 1.0), ("100", 0.5), ("50", 0.0)]),
 slm(1170, 92, 160, 16, "RPM X 1000", "m_label", "dim", "left", conn=0)
 
 # ---- the drive mode in the leaning box, bottom left (isport's drive box; its name is a text layer) ----
-#      u_gv.w (box half width) is set live from the mode string in hud.js.
-text(116, 615, 150, 30, "{{mode}}", "m_label", "fg", "center", conn=1)
+#      u_gv.w (box half width) is set live from the mode string in hud.js, fitted to the enlarged
+#      m_label_lg glyphs. The box itself (shader) is 44 px tall with 7 px corners.
+text(116, 615, 210, 30, "{{mode}}", "m_label_lg", "fg", "center", conn=1)
 
 # ---- the gear (D6) on the black band, the speed under it and km/h (OWN_SLOTS id8m) ----
 slj(px(997), py(342), round(340 * K), round(100 * K), "{{gear}}", "m_gear", "fg", "center", conn=1)
@@ -154,11 +155,11 @@ slj(WC_X, 303, 280, 34, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, sho
 slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0, offsetY=2)
 
 # page 1 — AVERAGE: two scale bars, each a label over a hooked rule and three evenly spaced ticks
-#      below it. The source data has average speed but no average consumption, so the l/100km value
-#      is a placeholder '--' while the km/h ticks flank the live {{avgSpeed}}. Ticks are static labels
-#      (0/10/20 and 0/50/100) in the squared m_num font, as on the owner's photo.
+#      below it. {{avgCons}} (L/100km, derived from fuel burned over distance) and {{avgSpeed}} are
+#      live values; the shader draws a small pointer on each rule at the value's position. Ticks are
+#      static labels (0/10/20 and 0/50/100) in the squared m_num font, as on the owner's photo.
 slm(WX0, 232, 200, 15, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-slj(WX1 - 90, 232, 90, 20, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
+slj(WX1 - 90, 232, 90, 20, "{{avgCons}}", "m_num", "fg", "right", conn=1, showWhen=P1)
 for lab, cx in (("0", WX0 + 14), ("10", WC_X), ("20", WX1 - 14)):
     slj(cx, 288, max(40, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
 slm(WX0, 340, 200, 15, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
@@ -166,10 +167,18 @@ slj(WX1 - 96, 340, 96, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showW
 for lab, cx in (("0", WX0 + 14), ("50", WC_X), ("100", WX1 - 14)):
     slj(cx, 396, max(44, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
 
-# page 2 — TRIP: the caption over the rule; TIME and this drive's real elapsed time below it.
+# page 2 — TRIP: the caption over the rule, then this drive's live figures. All from the car's own
+#      data (elapsed moving time, distance, average speed, average consumption) so the page is never
+#      a dead '--' the way it was before.
 slm(WX0, 232, 280, 15, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
-slm(WX0, 300, 120, 26, "TIME", "m_label", "dim", "left", conn=1, showWhen=P2)
-slj(WC_X, 302, 190, 42, "{{tripTime}}", "m_val", "fg", "right", conn=1, showWhen=P2)
+slm(WX0, 292, 120, 21, "TIME", "m_label", "dim", "left", conn=1, showWhen=P2)
+slj(WX1 - 40, 292, 130, 30, "{{tripTime}}", "m_num", "fg", "right", conn=1, showWhen=P2)
+slm(WX0, 336, 120, 21, "DIST", "m_label", "dim", "left", conn=1, showWhen=P2)
+slj(WX1 - 40, 336, 130, 30, "{{tripDist}}", "m_num", "fg", "right", conn=1, showWhen=P2)
+slm(WX0, 380, 120, 21, "AVG", "m_label", "dim", "left", conn=1, showWhen=P2)
+slj(WX1 - 40, 380, 130, 30, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P2)
+slm(WX0, 424, 120, 21, "CONS", "m_label", "dim", "left", conn=1, showWhen=P2)
+slj(WX1 - 40, 424, 130, 30, "{{avgCons}}", "m_num", "fg", "right", conn=1, showWhen=P2)
 
 
 # ---- the bottom strip: BMW draws the range, the clock and the outside temperature under y ~652;
@@ -199,7 +208,8 @@ doc = {
               "segment gauge pair with their labels, a hairline and the power / torque bars. The gear, the speed, "
               "km/h, the bar's thousands and the gauges' labels are text widgets. The BC button turns the iDrive "
               "underline widget through four pages: now playing (a clean song / artist stack with no rules), "
-              "average (l/100km and km/h scale bars with hooked rules), trip (TIME) and a map page. On the map "
+              "average (live l/100km and km/h figures with pointers on their hooked scale rules), trip "
+              "(live TIME / DIST / AVG / CONS figures) and a map page. On the map "
               "page only the left pentagon of the six-sided plate (the face left of the g1 slant, where the BC "
               "widget sits) is cut out and the car's Waze navigation map is hosted into it (turn on Show Waze map "
               "inside the theme), so the map fills just that half of the frame and the right half keeps its gauges. "
