@@ -110,6 +110,9 @@ const id8sport = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'id8spo
 assert(id8sport.widgets.some((widget) => widget.type === 'id8sport'), 'ID8 Sport should have its effect layer');
 assert(id8sport.widgets.some((widget) => widget.text === '{{gear}}'), 'ID8 Sport should show the gear');
 assert(id8sport.widgets.some((widget) => widget.text === '{{speed}}'), 'ID8 Sport should show the speed');
+const id8Effect = id8sport.widgets.find((widget) => widget.type === 'id8sport');
+assert(id8Effect.holeAim && id8Effect.holeAim[0] === 0.5 && id8Effect.holeAim[1] === 0.5,
+    'ID8 Sport map crop should be centred so the car marker sits mid-window');
 
 const runway = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'runway.json'), 'utf8'));
 assert(runway.widgets.some((widget) => widget.stripRow === 'l'), 'Runway should keep the left bottom status strip');
@@ -121,6 +124,8 @@ const rwEffect = runway.widgets.find((widget) => widget.type === 'runway');
 assert(rwEffect && Array.isArray(rwEffect.hole) && rwEffect.holeWhen === 'bcPage:runway:3',
     'Runway should open the map hole only on BC page 3');
 assert(rwEffect.hole[2] >= 700, 'Runway map hole should cover the full left frame (shader trims it to the rail)');
+assert(rwEffect.holeAim && rwEffect.holeAim[0] === 0.5 && rwEffect.holeAim[1] === 0.5,
+    'Runway map crop should be centred so the car marker sits mid-window');
 [0, 1, 2].forEach((page) => assert(runway.widgets.some((widget) => widget.showWhen === 'bcPage:runway:' + page),
     'Runway BC page ' + page + ' should have visible text'));
 assert(runway.widgets.some((widget) => widget.text === '{{mediaTitle}}' && widget.showWhen === 'bcPage:runway:0'),

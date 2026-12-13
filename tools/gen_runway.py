@@ -41,11 +41,12 @@ LINES = [
 # bounding box of that frame (x 30..740, y 112..620): the map is hosted into the full rectangle, and the shader trims
 # it to the leaning outer rail of the left bar (rail x = mix(738,584,t)-4, i.e. ~734 at the top to ~580 at the bottom),
 # so the map fills the frame right up to the bar while the opaque bar covers the rest. A smaller hole would leave the
-# cut-open right side empty. holeAim biases the source towards the driver's side and zooms it to fill the tall window.
+# cut-open right side empty. holeAim 0.5/0.5 crops the map source around its centre (where the car sits), so the
+# blue position marker lands in the middle of the window rather than off to the left; it also zooms to fill the frame.
 W.append({'id': 'runway', 'type': 'runway', 'class': 'content', 'z': 0, 'x': 0, 'y': 0, 'w': 1920, 'h': 660,
           'bars': list(BAR), 'barY': [BAR_Y[0], BAR_Y[1], MID], 'font': 'w_num2', 'rings': RINGS, 'mtrs': MTRS, 'lines': LINES,
           'hole': [30, 112, 710, 508], 'holeWhen': 'bcPage:runway:3', 'holeInset': 0,
-          'holeAim': [0.30, 0.5], 'holeTheme': 'runway'})
+          'holeAim': [0.5, 0.5], 'holeTheme': 'runway'})
 
 # ---- the left panel: the iDrive BC widget (BC button turns it), like the owner's ID8 Sport / M pages ---------------
 #      Four pages: 0 now playing, 1 trip, 2 average (consumption + speed), 3 map. The four page dots and the map

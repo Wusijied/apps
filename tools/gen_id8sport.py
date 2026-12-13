@@ -79,7 +79,7 @@ def slj(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
 # so the right half of the plate keeps its gauges; the map does not fill the whole hexagon.
 add(dict(type="id8sport", **{"class": "content"}, z=0, x=0, y=0, w=W, h=720, conn=0,
          hole=[47, 106, 820, 476], holeWhen="bcPage:id8sport:3", holeInset=0,
-         holeAim=[0.24, 0.5], holeTheme="id8sport"))
+         holeAim=[0.5, 0.5], holeTheme="id8sport"))
 
 # ---- the rev bar's thousands, right of its stripe (isKey / _ownScaleSlots, squared numerals).
 #      isKey: rn0..rn7 show 0..7 (each <= 8), sn7 shows the top (8); a thousand's y is at isAt(k*1000/mMax).
