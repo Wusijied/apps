@@ -136,3 +136,13 @@ assert(runway.widgets.some((widget) => widget.text === '{{avgCons}}') && runway.
 assert(shaders.runway.includes('uniform float u_bc;') && hudSource.includes("c.uniform(ref, 'u_bc', [0])"),
     'Runway shader and hud.js should agree on the u_bc page uniform');
 assert(!app.settings.some((setting) => setting.key === 'runwayLeft'), 'the obsolete runwayLeft setting should be removed');
+// every now-playing row and average caption/value must be centred on the panel axis x=330 (box left = 330 - w/2);
+// the scale ticks are intentionally placed at 190 / 330 / 470, so exclude the numeric font.
+const axis = 330;
+runway.widgets.filter((widget) => /^bcPage:runway:[02]$/.test(widget.showWhen || '')
+    && widget.align === 'center' && widget.font !== 'w_num2')
+    .forEach((widget) => assert.strictEqual(widget.x + widget.w / 2, axis,
+        widget.id + ' should be centred on the panel axis'));
+// the three-digit "100" tick needs > 87 px (w_num2 advances 29 px) and must not be clipped
+const tick100 = runway.widgets.find((widget) => widget.text === '100' && widget.font === 'w_num2');
+assert(tick100 && tick100.w >= 90, 'the "100" average tick box must be wide enough (no clipping)');

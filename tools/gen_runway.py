@@ -51,36 +51,40 @@ W.append({'id': 'runway', 'type': 'runway', 'class': 'content', 'z': 0, 'x': 0, 
 # ---- the left panel: the iDrive BC widget (BC button turns it), like the owner's ID8 Sport / M pages ---------------
 #      Four pages: 0 now playing, 1 trip, 2 average (consumption + speed), 3 map. The four page dots and the map
 #      window are drawn by the shader; each page's text carries showWhen so the BC button switches it.
-#      The panel axis is x=330 (the old G-meter centre), usable text x 150..520, rows y 170..560.
-WX0, WX1 = 150, 520
+#      The panel's visual centre is x=330. text() takes the box's LEFT edge, so a centred box of width w starts at
+#      CW(w) = WC - w/2; using align='center' inside it lands the text on x=330, not off to the right.
 WC = 330
+PW = 360                       # the widget's usable width, x 150..510
+def CW(w): return WC - w / 2   # left edge of a box centred on WC
 P0, P1, P2 = 'bcPage:runway:0', 'bcPage:runway:1', 'bcPage:runway:2'
 
-# page 0 - NOW PLAYING: a clean centred stack. Song / artist / live lyric can hold upper + lower case and CJK, so
-#      w_title / w_label (both cover both cases) with hud_text's CJK fallback; offsetY lifts CJK to the baseline.
-text('bc0_head', WX0, 168, 360, 'w_label', 'NOW PLAYING', color='dim', align='left', spacing=2, showWhen=P0)
-text('bc0_title', WC, 250, 360, 'w_title', '{{mediaTitle}}', align='center', showWhen=P0, offsetY=2)
-text('bc0_artist', WC, 322, 360, 'w_label', '{{mediaArtist}}', color='dim', align='center', showWhen=P0, offsetY=2)
-text('bc0_lyric', WC, 408, 360, 'w_label', '{{mediaLyric:12}}', align='center', showWhen=P0, offsetY=2, rate=240)
+# page 0 - NOW PLAYING: a clean centred stack, every row centred on x=330. Song / artist / live lyric can hold
+#      upper + lower case and CJK, so w_title / w_label (both cover both cases) with hud_text's CJK fallback;
+#      offsetY lifts CJK to the baseline.
+text('bc0_head', CW(PW), 168, PW, 'w_label', 'NOW PLAYING', color='dim', align='center', spacing=2, showWhen=P0)
+text('bc0_title', CW(PW), 250, PW, 'w_title', '{{mediaTitle}}', align='center', showWhen=P0, offsetY=2)
+text('bc0_artist', CW(PW), 322, PW, 'w_label', '{{mediaArtist}}', color='dim', align='center', showWhen=P0, offsetY=2)
+text('bc0_lyric', CW(PW), 408, PW, 'w_label', '{{mediaLyric:12}}', align='center', showWhen=P0, offsetY=2, rate=240)
 
-# page 1 - TRIP: this drive's live figures, all from the car's own data, four rows under the caption.
-text('bc1_head', WX0, 168, 360, 'w_label', 'TRIP', color='dim', align='left', spacing=2, showWhen=P1)
+# page 1 - TRIP: this drive's live figures, all from the car's own data. Row label + value, centred as a pair.
+text('bc1_head', CW(PW), 168, PW, 'w_label', 'TRIP', color='dim', align='center', spacing=2, showWhen=P1)
 for i, (lab, tok) in enumerate([('TIME', '{{tripTime}}'), ('DIST', '{{tripDist}}'),
                                 ('AVG', '{{avgSpeed}}'), ('CONS', '{{avgCons}}')]):
     y = 252 + i * 68
-    text('bc1_l%d' % i, WX0, y, 150, 'w_label', lab, color='dim', align='left', showWhen=P1)
-    text('bc1_v%d' % i, WX1 - 210, y - 4, 210, 'w_val', tok, align='right', showWhen=P1)
+    text('bc1_l%d' % i, 150, y, 150, 'w_label', lab, color='dim', align='right', showWhen=P1)
+    text('bc1_v%d' % i, 310, y - 4, 200, 'w_val', tok, align='left', showWhen=P1)
 
-# page 2 - AVERAGE: consumption and speed, each a big value with a small caption and static scale ticks below.
-text('bc2_head', WX0, 168, 360, 'w_label', 'AVERAGE', color='dim', align='left', spacing=2, showWhen=P2)
-text('bc2_cl', WX0, 232, 200, 'w_label', 'l/100km', color='dim', align='left', showWhen=P2)
-text('bc2_cv', WX1 - 180, 226, 180, 'w_val', '{{avgCons}}', align='right', showWhen=P2)
+# page 2 - AVERAGE: consumption and speed, each a big value over a static scale with three ticks. Everything centred
+#      on x=330. w_num2 digits are 29 px wide each, so a three-digit tick ("100") needs 87 px: use 100 px boxes.
+text('bc2_head', CW(PW), 168, PW, 'w_label', 'AVERAGE', color='dim', align='center', spacing=2, showWhen=P2)
+text('bc2_cl', CW(PW), 220, PW, 'w_label', 'l/100km', color='dim', align='center', showWhen=P2)
+text('bc2_cv', CW(PW), 248, PW, 'w_val', '{{avgCons}}', align='center', showWhen=P2)
 for lab, cx in (('0', 190), ('10', WC), ('20', 470)):
-    text('bc2_ct' + lab, cx - 25, 288, 50, 'w_num2', lab, color='dim', align='center', showWhen=P2)
-text('bc2_sl', WX0, 366, 200, 'w_label', 'km/h', color='dim', align='left', showWhen=P2)
-text('bc2_sv', WX1 - 180, 360, 180, 'w_val', '{{avgSpeed}}', align='right', showWhen=P2)
+    text('bc2_ct' + lab, cx - 50, 300, 100, 'w_num2', lab, color='dim', align='center', showWhen=P2)
+text('bc2_sl', CW(PW), 356, PW, 'w_label', 'km/h', color='dim', align='center', showWhen=P2)
+text('bc2_sv', CW(PW), 384, PW, 'w_val', '{{avgSpeed}}', align='center', showWhen=P2)
 for lab, cx in (('0', 190), ('50', WC), ('100', 470)):
-    text('bc2_st' + lab, cx - 28, 422, 56, 'w_num2', lab, color='dim', align='center', showWhen=P2)
+    text('bc2_st' + lab, cx - 50, 440, 100, 'w_num2', lab, color='dim', align='center', showWhen=P2)
 
 # page 3 - MAP: no text; the shader opens the left window and hud.js hosts Waze into it.
 
