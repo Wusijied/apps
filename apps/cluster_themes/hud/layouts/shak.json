@@ -116,14 +116,14 @@
         0
       ],
       "barC": [
-        0,
-        667,
-        0
-      ],
-      "barB": [
         1636,
         667,
         232
+      ],
+      "barB": [
+        0,
+        667,
+        0
       ]
     },
     {
@@ -1480,14 +1480,14 @@
     {
       "id": "batt_icon",
       "type": "icon",
-      "icon": "battBolt",
+      "icon": "tempWave",
       "z": 5,
       "x": 1474,
       "y": 650,
-      "w": 26,
+      "w": 29,
       "h": 34,
       "color": "dim",
-      "lowWhen": "battery",
+      "tempBy": "coolant",
       "sheet": "xs_e_bot",
       "conn": 1
     },
@@ -1499,11 +1499,11 @@
       "y": 653,
       "w": 70,
       "h": 27,
-      "text": "{{evRange}}",
+      "text": "{{coolant}}",
       "font": "e_val",
       "color": "fg",
       "align": "right",
-      "lowWhen": "battery",
+      "tempBy": "coolant",
       "sheet": "xs_e_bot",
       "conn": 1
     },
@@ -1513,9 +1513,9 @@
       "z": 5,
       "x": 1580,
       "y": 653,
-      "w": 44,
+      "w": 40,
       "h": 27,
-      "text": "{{u:distLc}}",
+      "text": "{{u:temp}}",
       "font": "e_unit",
       "color": "dim",
       "sheet": "xs_e_bot",
