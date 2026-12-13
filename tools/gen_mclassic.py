@@ -119,25 +119,37 @@ for t, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 343), ("{{tyreT:FR}}\u00b0C", 439
                   ("{{tyreT:RL}}\u00b0C", 205, 430), ("{{tyreT:RR}}\u00b0C", 439, 430)]:
     text(cx, cy, 66, 22, t, "m_tiny", "dim", "right" if cx < 300 else "left", conn=1)
 
-# ---- the right wing's page (the BC button turns it). Page 0: the averages over their bars; page 1:
-#      the trip; page 2: now playing. The source labels the averages with an empty-set sign; the M
-#      fonts here have none, so the label is the unit alone. The consumption the car does not yet
-#      publish is left blank (its bar still fills once the signal is wired). ----
+# ---- the right wing's iDrive BC widget (the BC button turns it), rebuilt from the owner's real-car
+#      photos in the same three-page style as ID8 Sport: page 0 now playing, page 1 average, page 2 trip.
+#      The fine hooked rules and the page dots are drawn by the effect shader (heading rule y 272 on
+#      the average and trip pages, average's second scale rule y 386, dots y 442). The now-playing page
+#      is a clean centred title / song / artist stack with NO rules at all.
+#      Song and artist can hold upper + lower case and CJK, so m_badge (U/L/digits) with hud_text's CJK
+#      fallback. The car does not publish average consumption, so its value is '--' while the live speed
+#      fills the km/h value beside static 0 / 50 / 100 scale ticks, as on the car. ----
 P0 = "bcPage:mclassic:0"; P1 = "bcPage:mclassic:1"; P2 = "bcPage:mclassic:2"
-text(1576, 262, 170, 18, "l/100 km", "m_tiny", "dim", "left", conn=1, showWhen=P0)
-text(1584, 382, 170, 18, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P0)
-text(1668, 377.3, 120, 28, "{{avgSpeed}}", "m_tiny", "fg", "right", conn=1, showWhen=P0)
-# the bars' scales: 0, half, all (the source's _mScaleSlots on the averages' page)
-for lab, cx, cy in [("0", 1504.2, 312.9), ("10", 1614.1, 312.9), ("20", 1718.0, 312.9),
-                    ("0", 1504.2, 434.9), ("50", 1614.1, 434.9), ("100", 1718.0, 434.9)]:
-    text(cx, cy, 60, 22, lab, "m_tiny", "dim", "center", conn=1, showWhen=P0)
-# page 1: the trip (the clock here; the trip's km and hours want the Kombi signal)
-text(1576, 262, 170, 18, "TRIP", "m_label", "dim", "left", conn=1, showWhen=P1)
-text(1584, 382, 170, 18, "TIME", "m_label", "dim", "left", conn=1, showWhen=P1)
-text(1668, 377.3, 120, 28, "{{time}}", "m_val", "fg", "right", conn=1, showWhen=P1)
-# page 2: now playing
-text(1576, 262, 170, 18, "NOW PLAYING", "m_label", "dim", "left", conn=1, showWhen=P2)
-text(1668, 377.3, 120, 28, "{{mediaTitle}}", "m_tiny", "fg", "right", conn=1, showWhen=P2)
+
+# page 0 — NOW PLAYING: a clean centred stack with no rules at all — the caption, the song in bright
+#      fg a little above the middle, and the artist dim just under it.
+text(1590, 258, 174, 16, "NOW PLAYING", "m_label", "fg", "left", conn=1, showWhen=P0)
+text(1612, 330, 218, 38, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0)
+text(1612, 386, 218, 28, "{{mediaArtist}}", "m_badge", "dim", "center", conn=1, showWhen=P0)
+
+# page 1 — AVERAGE: l/100km label and value over the heading rule, its 0 / 10 / 20 ticks under it;
+#      km/h label and live {{avgSpeed}} over the second rule, its 0 / 50 / 100 ticks under that.
+text(1560, 258, 120, 16, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+text(1690, 258, 62, 20, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
+for lab, cx in [("0", 1517), ("10", 1612), ("20", 1707)]:
+    text(cx, 310, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+text(1560, 360, 120, 16, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+text(1690, 360, 62, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+for lab, cx in [("0", 1517), ("50", 1612), ("100", 1707)]:
+    text(cx, 414, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+
+# page 2 — TRIP: caption over the heading rule, TIME and this drive's real elapsed time below it.
+text(1590, 258, 174, 16, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
+text(1560, 330, 120, 26, "TIME", "m_label", "dim", "left", conn=1, showWhen=P2)
+text(1612, 330, 218, 42, "{{tripTime}}", "m_val", "fg", "right", conn=1, showWhen=P2)
 
 # ---- the bottom strip: BMW draws the range, the clock and the outside temperature under y ~652; the M
 #      theme draws its own in the same places (the M fonts' numbers and units) over a dark fill that
@@ -162,12 +174,15 @@ doc = {
               "boomerang rev counters (fitted hyperbola edges, a brushed-fibre band lit to the rpm, a red "
               "marker with an amber strip and a red end), the fuel arc in the lower-left corner and the "
               "oil arc mirrored in the lower-right (superellipse rim, dark track, lit inner line, red needle), "
-              "a top-down car with its tyre pressures and temperatures in the left wing, the average consumption / "
-              "speed bars in the right wing, and the rail under the gear. The drive mode, the rev counters' unit, "
-              "the gear, the speed, km/h, the corner-arc readings and the wing readings are text widgets. The BC "
-              "button turns the right wing's page (averages / trip / now playing). The bottom strip shows the "
-              "clock, the range and the outside temperature in the M fonts, over a dark fill that leaves BMW's "
-              "gear-letter window clear. Generated by tools/gen_mclassic.py.",
+              "a top-down car with its tyre pressures and temperatures in the left wing, and the rail under the gear. "
+              "The drive mode, the rev counters' unit, the gear, the speed, km/h and the corner-arc readings are text "
+              "widgets. The BC button turns the right wing's iDrive underline widget through three pages as on the "
+              "owner's real car (the same style as ID8 Sport): now playing (a clean centred title / song / artist "
+              "stack with no rules at all), average (l/100km and km/h scale values with hooked rules and static ticks) "
+              "and trip (TIME). The fine hooked rules (on the average and trip pages) and page dots are drawn by the "
+              "effect shader. The bottom strip shows the clock, the range and the outside "
+              "temperature in the M fonts, over a dark fill that leaves BMW's gear-letter window clear. Generated by "
+              "tools/gen_mclassic.py.",
     "widgets": w,
 }
 

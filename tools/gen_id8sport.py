@@ -121,38 +121,39 @@ for word, numtok, foot in (("POWER - HP", "{{power}}", 318), ("TORQUE - NM", "{{
     slm(is_w(ly), ly, 170, 12, word, "m_label", "dim", "left", conn=1)
     slm(1833 - 150, vy, 150, 28, numtok, "m_num", "fg", "right", conn=1)
 
-# ---- the tyres round the car (isTyreSlots / IS.tyre): each pressure beside its wheel, its
-#      temperature under it; the label over the car. The car (four wheels) is drawn by the
-#      shader only on the tyres page (u_gv.z car alpha) ----
-CAR_X, CAR_Y = 330.0, py(361)
-WP = round(90 * K)
-def ty_px(r): return CAR_X + ([-92, 92][r]) * K
-def ty_py(row): return CAR_Y + ([-60, 62][row]) * K
-def ty_ty(row): return CAR_Y + ([-36, 86][row]) * K
-for key, r, row in (("FL", 0, 0), ("FR", 1, 0), ("RL", 0, 1), ("RR", 1, 1)):
-    x = ty_px(r)
-    slj(x + WP / 2 if r else x - WP / 2, ty_py(row), WP, round(21 * K),
-        "{{tyreP:%s}}" % key, "m_tiny", "fg", "left" if r else "right", conn=1,
-        showWhen="bcPage:id8sport:2")
-    slj(x + WP / 2 if r else x - WP / 2, ty_ty(row), WP, round(21 * K),
-        "{{tyreT:%s}}" % key, "m_tiny", "dim", "left" if r else "right", conn=1,
-        showWhen="bcPage:id8sport:2")
-slj(CAR_X, CAR_Y + (-140 * K), 300, round(13 * K), "TYRES - BAR", "m_label", "dim", "center", conn=1,
-    showWhen="bcPage:id8sport:2")
+# ---- the iDrive underline widget on the plate's left part (BC button turns it), after the owner's
+#      real-car photos. Each page: a small left-aligned label sitting just above a fine rule that hooks
+#      up at its right end (the rule is drawn by the effect shader at y 250 / 358 / 372), with the value
+#      or scale below it. Widget box x 190..470 (axis 330). Three page dots: shader x 330, y 500, u_st.w.
+WC_X = 330.0                     # = IS.car[0], the widget's upright axis
+WX0, WX1 = 190, 470
+P0, P1, P2 = "bcPage:id8sport:0", "bcPage:id8sport:1", "bcPage:id8sport:2"
 
-# ---- the widget on the plate's left part (BC button turns it): 0 trip, 1 now playing, 2 tyres.
-#      The source centres each line on the widget's axis x=CAR_X, as wide as the plate allows (isWC). ----
-WC_X = CAR_X
-# page 0: the trip (the source's base layout: val0, lbl1, ln2a, ln2b). The M fonts here are
-#      split by charset: m_mid holds the digits, m_tiny the lowercase words/units.
-slj(WC_X, 232, 300, round(13 * K), "TRIP", "m_label", "dim", "center", conn=1, showWhen="bcPage:id8sport:0")
-slj(WC_X - 24, 290, 240, 44, "{{tripDist}}", "m_mid", "fg", "right", conn=1, showWhen="bcPage:id8sport:0")
-slj(WC_X + 96, 296, 60, 21, "km", "m_tiny", "dim", "left", conn=1, showWhen="bcPage:id8sport:0")
-slj(WC_X, 350, 300, 21, "{{avgSpeed}} km/h", "m_tiny", "fg", "center", conn=1, showWhen="bcPage:id8sport:0")
-# page 1: now playing
-slj(WC_X, 290, 300, 26, "{{mediaTitle}}", "m_tiny", "fg", "center", conn=1, showWhen="bcPage:id8sport:1")
-slj(WC_X, 340, 300, 21, "{{mediaArtist}}", "m_tiny", "dim", "center", conn=1, showWhen="bcPage:id8sport:1")
-# page 2: tyres (the label above the car is drawn above on the tyres page)
+# page 0 — NOW PLAYING: the caption over the rule; the song title as the big value below it; a second
+#      rule with hanging ticks (the progress), then the artist under it. Song / artist can hold
+#      upper + lower case and CJK, so m_badge (U/L/digits) with hud_text's cjk fallback.
+slm(WX0, 232, 280, 15, "NOW PLAYING", "m_label", "fg", "left", conn=1, showWhen=P0)
+slj(WC_X, 303, 280, 34, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0)
+slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0)
+
+# page 1 — AVERAGE: two scale bars, each a label over a hooked rule and three evenly spaced ticks
+#      below it. The source data has average speed but no average consumption, so the l/100km value
+#      is a placeholder '--' while the km/h ticks flank the live {{avgSpeed}}. Ticks are static labels
+#      (0/10/20 and 0/50/100) in the squared m_num font, as on the owner's photo.
+slm(WX0, 232, 200, 15, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+slj(WX1 - 90, 232, 90, 20, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
+for lab, cx in (("0", WX0 + 14), ("10", WC_X), ("20", WX1 - 14)):
+    slj(cx, 288, 40, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+slm(WX0, 340, 200, 15, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+slj(WX1 - 90, 340, 90, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+for lab, cx in (("0", WX0 + 14), ("50", WC_X), ("100", WX1 - 14)):
+    slj(cx, 396, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+
+# page 2 — TRIP: the caption over the rule; TIME and this drive's real elapsed time below it.
+slm(WX0, 232, 280, 15, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
+slm(WX0, 300, 120, 26, "TIME", "m_label", "dim", "left", conn=1, showWhen=P2)
+slj(WC_X, 302, 190, 42, "{{tripTime}}", "m_val", "fg", "right", conn=1, showWhen=P2)
+
 
 # ---- the bottom strip: BMW draws the range, the clock and the outside temperature under y ~652;
 #      the theme draws its own in the same places over a dark fill that leaves BMW's gear-letter
@@ -176,10 +177,12 @@ doc = {
     "_about": "Neskuchno's ID8 SPORT cluster (the look ID8M), ported 1:1 from sargsyanvlad/neskuchno's "
               "isport.glsl / isrev.glsl / car.glsl: a six-sided deep-blue plate pointing left and right, cut by "
               "two gaps that lean with the red slanted rev bar (lit to the rpm, a predicted-limit warm strip, a "
-              "shift flash), the four wheels seen from above, a leaning drive-mode box, a slanted coolant / fuel "
+              "shift flash), a leaning drive-mode box, a slanted coolant / fuel "
               "segment gauge pair with their labels, a hairline and the power / torque bars. The gear, the speed, "
-              "km/h, the bar's thousands, the gauges' labels and the widget / tyre readings are text widgets. The "
-              "BC button turns the widget's page (trip / now playing / tyres). The bottom strip shows the clock, "
+              "km/h, the bar's thousands and the gauges' labels are text widgets. The BC button turns the iDrive "
+              "underline widget through three pages as on the owner's real car: now playing, average (l/100km and "
+              "km/h scale bars with hooked rules) and trip (TIME). The fine hooked rules and the page dots are "
+              "drawn by the effect shader. The bottom strip shows the clock, "
               "the range and the outside temperature over a dark fill that leaves BMW's gear-letter window clear. "
               "Generated by tools/gen_id8sport.py.",
     "widgets": w,

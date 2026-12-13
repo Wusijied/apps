@@ -1962,6 +1962,12 @@ class HudApp {
             case 'u:distLc': return us ? 'mi' : 'km';
             case 'u:dist': return us ? 'MI' : 'KM';
             case 'avgSpeed': { const v = this._avgSpeed(); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
+            // this drive's elapsed time as h.mm (e.g. 6.47 = 6 h 47 min), for the ID8 trip widget.
+            case 'tripTime': {
+                const mins = Math.floor(this.tripMs / 60000);
+                if (this.car.data().demo) return '6.47';
+                return mins < 1 ? '--' : Math.floor(mins / 60) + '.' + pad2(mins % 60);
+            }
             case 'range': { const v = this._raw('range'); return fix(isNum(v) ? (us ? v * 0.621371 : v) : v, 0); }
             case 'evRange': { const v = this._raw('hvSoc'); return isNum(v) ? fix(v * 0.5 * (us ? 0.621371 : 1), 0) : '--'; }
             case 'ambient': {
@@ -2465,6 +2471,7 @@ class HudApp {
             c.uniform(ref, 'u_st', [-1, redFrom, amber, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, 0.75, 0.75]);   // fuel low mark from 1/4 tank; oil hot mark
             c.uniform(ref, 'u_bars', [-1, -1, 1, -1]);
+            c.uniform(ref, 'u_bc', [0]);                    // BC widget page (now playing / average / trip)
         } else if (w.type === 'id8sport') {
             // Neskuchno ID8 SPORT, ported 1:1: the whole panel in one layer. The geometry (the plate,
             // the rev bar, the gauges, the car, the bars) and the palette live in the shader; only the
@@ -3420,8 +3427,12 @@ class HudApp {
             const ru = [], mu = [];
             rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
             mtrs.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));
-            while (ru.length < 16) ru.push(0);
-            while (mu.length < 16) mu.push(0);
+            // Runway declares u_ring[2] / u_mtr[2]: exactly 2 vec4 (8 floats) each. Sending more than the
+            // declared array size makes the cluster's GLES renderer reject the whole uniform upload, which
+            // zeroed every ring and segment bar on the car (the bench truncates to the declared size, so its
+            // previews still showed them). Pad to 8, not the 16 a 4-ring layout would take.
+            while (ru.length < 8) ru.push(0);
+            while (mu.length < 8) mu.push(0);
             x.c.uniform(x.ref, 'u_ring', ru, { type: 'vec4' });
             x.c.uniform(x.ref, 'u_mtr', mu, { type: 'vec4' });
         } else if (w.type === 'shiftbar' || w.type === 'revarc') {
@@ -3753,12 +3764,14 @@ class HudApp {
             const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
             const [rf, amber] = this._redMarks(MVIEW_RPM);
             const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
-            const key = [rFrac, gv[0], gv[1], bars[1], warm, rf, flash].join('|');
+            const page = this._bcPageOf('mclassic');
+            const key = [rFrac, gv[0], gv[1], bars[1], warm, rf, flash, page].join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, amber, flash]);
             x.c.uniform(x.ref, 'u_gv', gv);
             x.c.uniform(x.ref, 'u_bars', bars);
+            x.c.uniform(x.ref, 'u_bc', [page]);
         } else if (w.type === 'id8sport') {
             // Neskuchno ID8 SPORT, ported 1:1: the rev bar, the two segment gauges and the power / torque bars.
             const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
@@ -3775,18 +3788,19 @@ class HudApp {
             const sh = (v, top) => (isNum(v) ? q(v / top) : -1);
             const ps = isNum(torque) && isNum(rpm) ? torque * rpm / 7023.5 : null;
             const pw = [sh(ps, 340), sh(torque, 450), 0, 0];
-            // the car (four wheels) shows on the tyres page; the drive box is as wide as the mode name needs
+            // the real-car BC pages (now playing / average / trip) never show the car; the drive box is
+            // as wide as the mode name needs. The page index still feeds the dots and the widget rules.
             const page = this._bcPageOf('id8sport');
-            const car = page === 2 ? 1 : 0;
+            const car = 0;
             const mode = this._token('mode') || '';
             const boxHalf = mode ? Array.from(mode).reduce((a, c) => a + (/[A-Z0-9]/.test(c) ? 0.9 : 0.4), 0) * 12.5 / 2 + 15 : 0;
             const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
             const [rf] = this._redMarks(MVIEW_RPM);
             const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
-            const key = [rFrac, rf, flash, cg, fg, pw[0], pw[1], car, boxHalf].join('|');
+            const key = [rFrac, rf, flash, cg, fg, pw[0], pw[1], car, boxHalf, page].join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, 0]);
+            x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, page]);
             x.c.uniform(x.ref, 'u_gv', [cg, fg, car, boxHalf]);
             x.c.uniform(x.ref, 'u_pw', pw);
         } else if (w.type === 'mdash') {

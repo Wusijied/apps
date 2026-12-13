@@ -4185,6 +4185,7 @@ uniform vec2 u_size;      // 1920 x 720
 uniform vec4 u_st;        // rpm frac (-1 none), red start, amber start, shift flash (all 0..1)
 uniform vec4 u_gv;        // fuel frac (full at the top -> empty at the bottom), oil frac, fuel low-mark frac, oil hot-mark frac
 uniform vec4 u_bars;      // consumption fill, average-speed fill, info alpha, oil warm-mark frac (-1 none)
+uniform float u_bc;       // BC widget page index 0..2 (the BC button turns the right wing's page)
 
 const float PI = 3.14159265;
 // M palette (THEMES.M)
@@ -4302,6 +4303,26 @@ void carIcon(inout vec4 acc, vec2 q, float a) {
     put(acc, vec3(0.78, 0.8, 0.84), cov(sdBox(vec2(abs(q.x) - 37.0, abs(q.y - 1.55) - 43.45), vec2(6.5, 15.0), 6.5)) * a);
 }
 
+// ---- iDrive widget underline: a fine cool-white rule from x0 to x1 at y, with a small upward
+//      hook at the right end (the BMW underline glyph). ticks > 0 adds evenly spaced hanging
+//      marks under the rule (the now-playing progress / an average scale). ----
+void wline(inout vec4 acc, vec2 p, float x0, float x1, float y, float ticks) {
+    float thin = 1.1;
+    float rule = cov(abs(p.y - y) - thin)
+               * sstep(x0 - 1.0, x0 + 1.0, p.x) * sstep(x1 + 1.0, x1 - 1.0, p.x);
+    float hook = cov(abs(p.x - x1) - thin) * step(y - 9.0, p.y) * step(p.y, y + 1.0);
+    float glow = exp(-abs(p.y - y) / 2.5) * 0.22
+               * sstep(x0, x0 + 6.0, p.x) * sstep(x1, x1 - 6.0, p.x);
+    put(acc, INK, rule + hook + glow);
+    if (ticks > 0.5) {
+        float seg = (p.x - x0) / (x1 - x0) * ticks;
+        float at = abs(seg - floor(seg + 0.5));
+        float tk = cov(at * (x1 - x0) / ticks - 0.45) * step(y, p.y) * step(p.y, y + 5.0)
+                 * step(x0, p.x) * step(p.x, x1);
+        put(acc, INK, tk * 0.9);
+    }
+}
+
 vec4 gauges(vec2 p) {
     float right = step(960.0, p.x);
     vec2 h = vec2(mix(p.x, 1920.0 - p.x, right), p.y);
@@ -4332,14 +4353,18 @@ vec4 gauges(vec2 p) {
     put(acc, vec3(0.95), exp((d + 18.9) / 11.0) * step(d, -18.9) * inA * mix(0.06, 0.5, below));
     put(acc, RED, cov(abs(v - val) * L - 3.3) * cov(max(-45.0 - d, d + 1.0)) * on);
     carIcon(acc, h - CARC, (1.0 - right) * u_bars.z);
-    float two = step(abs(p.y - 405.4), abs(p.y - 286.2));
-    vec2 e = p - vec2(1503.2, mix(286.2, 405.4, two));
-    float bw = 217.8, fill = mix(u_bars.x, u_bars.y, two);
-    float ba = right * u_bars.z, fx = max(fill, 0.0) * bw, inb = step(-1.0, e.x) * step(e.x, bw + 1.0);
-    put(acc, vec3(0.5, 0.51, 0.55), cov(abs(e.y + 1.0) - 1.05) * step(fx + 2.0, e.x) * step(e.x, bw) * ba * mix(1.0, 0.6, two));
-    put(acc, mix(vec3(0.52, 0.53, 0.57), vec3(1.0), step(e.y, -2.8)), cov(abs(e.y) - 4.0) * cov(e.x - fx) * step(0.0, e.x) * step(0.0, fill) * ba);
-    put(acc, vec3(0.6), cov(abs(e.x - bw + 1.65) - 1.65) * cov(abs(e.y - 2.7) - 1.5) * (1.0 - two) * ba);
-    put(acc, vec3(0.78), max(cov(abs(e.y - 6.6) - 1.05), cov(abs(e.x - floor(e.x / bw * 4.0 + 0.5) * bw / 4.0) - 1.0) * cov(abs(e.y - 7.1) - 3.5)) * inb * two * ba);
+    // ---- the right wing's iDrive BC widget (the same underline glyph as ID8 Sport), rebuilt from the
+    //      owner's real car: three pages turned by the BC button (u_bc = 0 now playing, 1 average, 2 trip).
+    //      A fine hooked rule under the heading on the average and trip pages (the average gets a
+    //      second scale rule). The now-playing page is a clean title / song / artist stack with NO
+    //      rules at all. ----
+    float pg = u_bc;
+    if (pg > 0.5 && pg < 1.5) {
+        wline(acc, p, 1503.2, 1721.0, 272.0, 0.0);                   // average: heading rule
+        wline(acc, p, 1503.2, 1721.0, 386.0, 0.0);                   // average: second scale rule
+    } else if (pg > 1.5) {
+        wline(acc, p, 1503.2, 1721.0, 272.0, 0.0);                   // trip: heading rule
+    }
     return acc;
 }
 
@@ -4363,6 +4388,14 @@ void main() {
     acc = over(finP(boomerangs(p)), acc);
     acc = over(finP(gauges(p)), acc);
     acc = over(finP(rail(p)), acc);
+    // BC page dots under the right-wing widget (axis x 1612, y 442): the active page is red.
+    vec4 dots = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+        float dx = length(p - vec2(1612.0 + (float(i) - 1.0) * 12.0, 442.0));
+        float on = 1.0 - step(0.5, abs(float(i) - u_bc));
+        put(dots, mix(vec3(0.28, 0.32, 0.40), RED, on), cov(dx - 2.3));
+    }
+    acc = over(finP(dots), acc);
     gl_FragColor = acc;
 }
 `;
@@ -4381,7 +4414,7 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 uniform vec2 u_size;      // 1920 x 720
-uniform vec4 u_st;        // rpm frac (-1 none), predicted limit frac, shift cue 0..1, -
+uniform vec4 u_st;        // rpm frac (-1 none), predicted limit frac, shift cue 0..1, BC page index 0..2 (the dots)
 uniform vec4 u_gv;        // coolant fill (whole sevenths, -1 none), fuel fill (whole sevenths, -1 none), car alpha (tyres page), drive-box half width (0: none)
 uniform vec4 u_pw;        // power share (-1 none), torque share (-1 none), -, -
 
@@ -4390,6 +4423,7 @@ const vec3 INK   = vec3(1.0);                       // #ffffff
 const vec3 RED   = vec3(1.0, 0.10196, 0.12157);     // accent #ff1a1f
 const vec3 BLU   = vec3(0.30980, 0.62353, 0.94118); // edge light blue (zoneA) #4f9ff0
 const vec3 PLATE = vec3(0.00784, 0.09412, 0.17647); // deep blue #02182d
+const vec3 WLINE = vec3(0.86, 0.95, 1.0);          // iDrive widget underline: cool white with a blue cast
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
 float sstep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
@@ -4405,6 +4439,28 @@ float hp(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return (p.x - a.x)
 void carIcon(inout vec4 acc, vec2 q, float s, float a) {
     q /= s;
     put(acc, vec3(0.78, 0.8, 0.84), cov(sdBox(vec2(abs(q.x) - 37.0, abs(q.y - 1.55) - 43.45), vec2(6.5, 15.0), 6.5) * s) * a);
+}
+
+// ---- iDrive widget underline: a fine cool-white rule from x0 to x1 at y, with a small
+//      upward hook at the right end (the BMW underline glyph). ticks > 0 adds evenly spaced
+//      little tick marks hanging under the rule, as on the now-playing progress rule. ----
+void wline(inout vec4 acc, vec2 p, float x0, float x1, float y, float ticks) {
+    float thin = 1.1;
+    float rule = cov(abs(p.y - y) - thin)
+               * sstep(x0 - 1.0, x0 + 1.0, p.x) * sstep(x1 + 1.0, x1 - 1.0, p.x);
+    // the right end hooks upward ~9 px, with a soft pixel of bloom
+    float hook = cov(abs(p.x - x1) - thin) * step(y - 9.0, p.y) * step(p.y, y + 1.0);
+    float glow = exp(-abs(p.y - y) / 2.5) * 0.22
+               * sstep(x0, x0 + 6.0, p.x) * sstep(x1, x1 - 6.0, p.x);
+    put(acc, WLINE, rule + hook + glow);
+    if (ticks > 0.5) {
+        // hanging ticks under the rule at even intervals (now-playing progress)
+        float seg = (p.x - x0) / (x1 - x0) * ticks;
+        float at = abs(seg - floor(seg + 0.5));
+        float tk = cov(at * (x1 - x0) / ticks - 0.45) * step(y, p.y) * step(p.y, y + 5.0)
+                 * step(x0, p.x) * step(p.x, x1);
+        put(acc, WLINE, tk * 0.9);
+    }
 }
 
 // ---- isport.glsl: the plate, the red stripe, the car and the drive-mode box ----
@@ -4483,9 +4539,44 @@ vec4 revbar(vec2 p) {
     return acc;
 }
 
+// ---- the source's bg layer: a near-black radial wash behind the plate, opaque so the cluster's
+//      own blue-grey dials cannot peek through (Neskuchno's ID8M fills 0..652 with this; the black
+//      bottom strip is drawn by separate fill widgets, so stop it at y 652). Centre is a faint blue
+//      (#010206), falling to black at the edges, with a soft dark vignette and the two side edge rays. ----
+vec4 backdrop(vec2 p) {
+    vec2 d = p - vec2(960.0, 330.0);
+    vec3 c = mix(vec3(0.0048, 0.0095, 0.0238), vec3(0.0), clamp(length(d) / 1150.0, 0.0, 1.0));
+    c *= 1.0 - 0.62 * clamp((length(p - vec2(960.0, 360.0)) / 1100.0 - 0.55) / 0.45, 0.0, 1.0);
+    float ry = clamp(1.0 - abs(p.y - 360.0) / 210.0, 0.0, 1.0);
+    c += vec3(0.498, 0.70, 1.0) * 0.85 * ry * (cov(abs(p.x - 5.5) - 1.5) + cov(abs(p.x - 1914.5) - 1.5));
+    return vec4(c, 1.0 - step(652.0, p.y));
+}
+
 void main() {
     vec2 p = v_uv * u_size;
-    gl_FragColor = over(finP(revbar(p)), finP(plate(p)));
+    vec4 scene = over(over(finP(revbar(p)), finP(plate(p))), backdrop(p));
+
+    // ---- iDrive widget underlines (the BMW underline glyph), one rule under each label,
+    //      drawn per BC page (u_st.w). The widget axis is x=330; its rules run x 185..475. ----
+    vec4 wl = vec4(0.0);
+    float pg = u_st.w;
+    // every page: a rule under the heading at y 250
+    wline(wl, p, 185.0, 475.0, 250.0, 0.0);
+    // page 0 (now playing): a rule under the song at y 372, with three hanging ticks (as on the car)
+    if (pg > -0.5 && pg < 0.5) wline(wl, p, 185.0, 475.0, 372.0, 3.0);
+    // page 1 (average): a second rule under the km/h label at y 358
+    if (pg > 0.5 && pg < 1.5) wline(wl, p, 185.0, 475.0, 358.0, 0.0);
+    scene = over(finP(wl), scene);
+
+    // the BC page dots under the widget (source IS_WC.dots: x 330, y 500, DOTS.gap 12, three dots).
+    // u_st.w carries the current page; the active dot is red, the others a dim blue-grey.
+    vec4 dots = vec4(0.0);
+    for (int i = 0; i < 3; i++) {
+        float dx = length(p - vec2(330.0 + (float(i) - 1.0) * 12.0, 500.0));
+        float on = 1.0 - step(0.5, abs(float(i) - u_st.w));
+        put(dots, mix(vec3(0.28, 0.32, 0.40), RED, on), cov(dx - 2.3));
+    }
+    gl_FragColor = over(finP(dots), scene);
 }
 `;
 
