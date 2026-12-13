@@ -29,7 +29,7 @@ assert(/w\.type === 'rneedle'/.test(hudSource), 'Vetro needle needs RPM updates'
 assert(hudSource.indexOf("if (kind === 'slotTitle')") >= 0, 'Runway ring title tokens should be supported');
 const tokenSource = hudSource.slice(hudSource.indexOf('    _token(tok)'), hudSource.indexOf('    _tankLitres()', hudSource.indexOf('    _token(tok)')));
 const tokenCases = new Set(Array.from(tokenSource.matchAll(/case '([^']+)'/g), (match) => match[1]));
-const tokenPrefixes = ['slot', 'tyreP:', 'tyreT:', 'spd:', 'temp:', 'setup:', 'signal:'];
+const tokenPrefixes = ['slot', 'tyreP:', 'tyreT:', 'spd:', 'temp:', 'setup:', 'signal:', 'mediaLyric'];
 const settingSource = hudSource.slice(hudSource.indexOf('    setting(key)'), hudSource.indexOf('    _setupVehicleData'));
 const settingKeys = new Set(app.settings.map((setting) => setting.key));
 const specialSettings = ['mapUp', 'mapHere', 'uTemp', 'uPress', 'left0', 'left1', 'vetroRight'];

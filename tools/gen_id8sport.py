@@ -148,11 +148,16 @@ WX0, WX1 = 190, 470
 P0, P1, P2 = "bcPage:id8sport:0", "bcPage:id8sport:1", "bcPage:id8sport:2"
 
 # page 0 — NOW PLAYING: a clean stack with no rules — the caption, the song title as the big value,
-#      then the artist under it. Song / artist can hold upper + lower case and CJK, so m_badge
-#      (U/L/digits) with hud_text's cjk fallback.
+#      the artist under it and the live lyric line at the bottom. Song / artist / lyrics can hold
+#      upper + lower case and CJK, so m_badge / m_label (U/L/digits) with hud_text's cjk fallback.
 slm(WX0, 232, 280, 15, "NOW PLAYING", "m_label", "fg", "left", conn=1, showWhen=P0)
 slj(WC_X, 303, 280, 34, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2)
-slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0, offsetY=2)
+slm(WX0, 388, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0, offsetY=2)
+# Live lyrics stream in line by line from the active MediaPlayer source (CarPlay/BT/USB/Android Auto)
+# via currentItemMetadata key=3, with HmiMediaState's TITLE line as fallback. m_badge covers both cases
+# and CJK (m_label is uppercase-only, so lower-case lyrics would lose glyphs). :12 caps the visible
+# window; longer lines scroll left/right (scrollText in hud.js). rate keeps the marquee smooth.
+slj(WC_X, 448, 280, 30, "{{mediaLyric:12}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2, rate=240)
 
 # page 1 — AVERAGE: two scale bars, each a label over a hooked rule and three evenly spaced ticks
 #      below it. {{avgCons}} (L/100km, derived from fuel burned over distance) and {{avgSpeed}} are
@@ -207,7 +212,8 @@ doc = {
               "shift flash), a leaning drive-mode box, a slanted coolant / fuel "
               "segment gauge pair with their labels, a hairline and the power / torque bars. The gear, the speed, "
               "km/h, the bar's thousands and the gauges' labels are text widgets. The BC button turns the iDrive "
-              "underline widget through four pages: now playing (a clean song / artist stack with no rules), "
+              "underline widget through four pages: now playing (a clean song / artist stack with no rules and "
+              "a live lyric line that scrolls when long, sourced from the active MediaPlayer's TITLE metadata), "
               "average (live l/100km and km/h figures with pointers on their hooked scale rules), trip "
               "(live TIME / DIST / AVG / CONS figures) and a map page. On the map "
               "page only the left pentagon of the six-sided plate (the face left of the g1 slant, where the BC "

@@ -373,6 +373,59 @@ function mediaText(v) {
         .replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...')
         .replace(/[^\x20-\x7e\u3000-\u9fff\uff00-\uffef]/g, '').replace(/\s+/g, ' ').trim();
 }
+/**
+ * Pull the metadata text fields (TITLE=3, ARTIST=5, ALBUM=7) out of a MediaPlayer.currentItemMetadata
+ * payload. It is an array of {key, value} entries (or {metadata:[...]}); a value may be a plain string
+ * or a nested {stringValue:...} struct. Mirrors CoverArt.coverFile's key/value decoding. The TITLE slot
+ * is where CarPlay / BT / USB carry the current lyric line, which advances while the song plays.
+ */
+function mediaMetaFields(v) {
+    const list = Array.isArray(v) ? v : (v && Array.isArray(v.metadata) ? v.metadata : []);
+    const text = (value, depth) => {
+        if (typeof value === 'string') return value.replace(/\0/g, '').trim();
+        if (!value || typeof value !== 'object' || depth > 3) return '';
+        if (typeof value.stringValue === 'string') return value.stringValue.replace(/\0/g, '').trim();
+        const values = Array.isArray(value) ? value : Object.keys(value).map((key) => value[key]);
+        for (let i = 0; i < values.length; i++) { const s = text(values[i], depth + 1); if (s) return s; }
+        return '';
+    };
+    const out = {};
+    for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (!e || typeof e !== 'object' || e.key === undefined) continue;
+        let key = e.key;
+        if (key && typeof key === 'object') key = key.name !== undefined ? key.name : key.value;
+        const slot = key === 3 || String(key).toUpperCase() === 'TITLE' ? 'TITLE'
+            : key === 5 || String(key).toUpperCase() === 'ARTIST' ? 'ARTIST'
+            : key === 7 || String(key).toUpperCase() === 'ALBUM' ? 'ALBUM' : '';
+        if (!slot) continue;
+        const s = text(e.value, 0);
+        if (s && !out[slot]) out[slot] = s;
+    }
+    return out;
+}
+/**
+ * A time-based horizontal scroll window for long lyric lines (the themes' music widget cannot scroll
+ * itself). CJK-safe (code points), holds at both ends, slides one character per step. A short line is
+ * returned as-is; a long line shows a `maxChars`-wide window that advances over time since the line
+ * last changed, so every lyric line starts from its left edge.
+ */
+function scrollText(text, maxChars, sinceMs) {
+    const s = String(text == null ? '' : text);
+    if (!s) return '';
+    const max = Math.max(4, maxChars || 14);
+    const n = Array.from(s);
+    if (n.length <= max) return s;
+    const span = n.length - max;
+    const HOLD = 1400, STEP = 260;
+    const fwd = HOLD + span * STEP, cycle = fwd * 2;
+    const t = Math.max(0, Date.now() - (sinceMs || 0)) % cycle;
+    let start = 0;
+    if (t > HOLD && t < fwd) start = Math.min(span, Math.floor((t - HOLD) / STEP));
+    else if (t >= fwd && t < fwd + HOLD) start = span;
+    else if (t >= fwd + HOLD) start = Math.max(0, span - Math.floor((t - fwd - HOLD) / STEP));
+    return n.slice(start, start + max).join('');
+}
 function unknownAlbum(v) { return /^(?:unknown\s+album|album\s+unknown|未知专辑|未知的专辑|专辑未知)$/i.test(String(v || '').trim()); }
 /** Seconds as m:ss. */
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)
@@ -933,6 +986,42 @@ class HudApp {
             redline: this.setting('redline'), shiftBefore: this.setting('shiftBefore'), coldGuard: this.setting('coldGuard'),
             mode: this.car.data().demo ? null : this.gradeMode || null,
         }), this.log);
+        // Live lyrics can arrive on any MediaPlayer source (BT/USB/Android Auto), not just CarPlayMedia.
+        // Car subscribes one instance per interface, so watch the rest directly, like the cockpit app.
+        this.mediaLyricSubs = [];
+        this._attachMediaPlayers();
+    }
+
+    /**
+     * Discover every MediaPlayer instance the head unit exposes and watch currentItemMetadata on each,
+     * so per-line lyrics and covers from Bluetooth / USB / Android Auto reach the music panel too. The
+     * Car-created CarPlayMedia subscription (above) stays for its cover proxy; we skip that instance here.
+     */
+    _attachMediaPlayers() {
+        const signals = this.ctx && this.ctx.signals;
+        if (!signals || typeof signals.loadConfig !== 'function' || typeof signals.watch !== 'function') return;
+        let instances = [];
+        try {
+            const cfg = signals.loadConfig(MEDIA_PLAYER_IF);
+            const raw = cfg && cfg.instances;
+            if (Array.isArray(raw)) instances = raw.map((x) => (x && typeof x === 'object' ? (x.name || x.instance || x.id) : x));
+            else if (raw && typeof raw === 'object') instances = Object.keys(raw);
+            else if (typeof raw === 'string' && raw !== '*') instances = [raw];
+        } catch (e) { /* config not generated yet: the CarPlayMedia subscription still covers that source */ }
+        instances = instances.filter((n) => typeof n === 'string' && n && n !== '*' && n !== 'CarPlayMedia' &&
+            !/overlay|chime|speech|tts|nav/i.test(n));
+        instances.slice(0, 10).forEach((inst) => {
+            try {
+                const p = signals.watch(MEDIA_PLAYER_IF, inst, {
+                    currentItemMetadata: (v) => this._mediaFeed('mediaFile', v),
+                }, this.log);
+                if (p && typeof p.then === 'function') {
+                    p.then((sub) => { if (sub && !this._stopped) this.mediaLyricSubs.push(sub); })
+                        .catch(() => {});
+                } else if (p) this.mediaLyricSubs.push(p);
+            } catch (e) { /* optional source */ }
+        });
+        if (instances.length) this.log.info('media lyrics: watching MediaPlayer instances ' + instances.join(', '));
     }
 
     /**
@@ -1201,6 +1290,9 @@ class HudApp {
     }
 
     stop() {
+        this._stopped = true;
+        (this.mediaLyricSubs || []).forEach((s) => { try { if (s && typeof s.stop === 'function') s.stop(); else if (s && typeof s.shutdown === 'function') s.shutdown(); } catch (e) { /* ignore */ } });
+        this.mediaLyricSubs = [];
         clearInterval(this.tickTimer);
         clearInterval(this.quickTimer);
         clearInterval(this.themeTimer);
@@ -1931,6 +2023,14 @@ class HudApp {
         }
         if (tok.indexOf('tyreP:') === 0) { const v = this._tyre('p', tok.slice(6)); return isNum(v) ? (usP ? fix(v * 14.5038, 0) : fix(v, 1)) : '--'; }
         if (tok.indexOf('tyreT:') === 0) { const v = this._tyre('t', tok.slice(6)); return isNum(v) ? String(Math.round(usT ? v * 9 / 5 + 32 : v)) : '--'; }
+        // live lyric line (HmiMediaState TITLE / MediaPlayer currentItemMetadata key=3). The optional
+        // :<n> caps the visible characters; longer lines scroll left/right so the whole line is read.
+        if (tok.indexOf('mediaLyric') === 0) {
+            if (!this._mediaOn() || !this.media.lyric) return '';
+            const colon = tok.indexOf(':');
+            const maxChars = colon > 0 ? Number(tok.slice(colon + 1)) : 0;
+            return scrollText(this.media.lyric, maxChars > 0 ? maxChars : 16, this.media.lyricSinceMs);
+        }
         switch (tok) {
             case 'u:pressure': return usP ? 'psi' : 'bar';
             case 'intake': { const v = this._raw('intake'); return fix(isNum(v) ? (usT ? v * 9 / 5 + 32 : v) : v, 0); }
@@ -3115,6 +3215,22 @@ class HudApp {
         if (kind === 'mediaFile') {
             const file = CoverArt.coverFile(v);
             if (file) this.mediaArt.feedFile(file);
+            // MediaPlayer.currentItemMetadata: CarPlay / BT / USB carry the current lyric line in the
+            // TITLE (key 3) slot, advancing line by line. Live lyrics from an actively playing source
+            // override a stale HmiMediaState line; this is the same interface the cockpit-plus theme uses.
+            const mm = mediaMetaFields(v);
+            if (mm.TITLE) {
+                const m0 = this.media || (this.media = { title: '', artist: '', lyric: '', lyricSinceMs: 0, mpLyricAt: 0, elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
+                const lyric = mediaText(mm.TITLE);
+                // Only take the lyric line when it belongs to the active track: same artist as HMI, or
+                // no artist known yet. A stale idle instance (e.g. paused CarPlay) must not overwrite it.
+                const artistOk = !m0.artist || (mm.ARTIST && mediaText(mm.ARTIST) === m0.artist);
+                if (lyric && artistOk) {
+                    m0.mpLyricAt = Date.now();
+                    if (lyric !== m0.lyric) { m0.lyric = lyric; m0.lyricSinceMs = m0.mpLyricAt; }
+                }
+                if (mm.ARTIST && !m0.artist) m0.artist = mediaText(mm.ARTIST);
+            }
             return;
         }
         if (v.sink !== undefined && v.sink !== 0 && v.sink !== 'FRONT') return;
@@ -3125,7 +3241,7 @@ class HudApp {
             this.mediaArt.feed(v);
             return;
         }
-        const m = this.media || (this.media = { title: '', artist: '', elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
+        const m = this.media || (this.media = { title: '', artist: '', lyric: '', lyricSinceMs: 0, mpLyricAt: 0, elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
         if (kind === 'meta') {
             const type = (t) => MEDIA_TYPES[t] || String(t || '').toUpperCase();
             const lines = [[mediaText(v.firstLineText), type(v.firstLineType)], [mediaText(v.secondLineText), type(v.secondLineType)]];
@@ -3157,6 +3273,14 @@ class HudApp {
             if (changedTrack) this.mediaArt.scheduleRefresh();
             if (track !== null) m.trackId = track;
             m.title = title; m.artist = artist;
+            // HmiMediaState's TITLE line is the lyric fallback only when no live MediaPlayer line has
+            // arrived recently. Once lyrics stream in from BT/USB/CarPlay, HMI's stuck first line must
+            // not overwrite them. A fresh line resets lyricSinceMs so the marquee starts from the left.
+            const hmiLyric = title && !unknownAlbum(title) ? title : '';
+            const liveFresh = Date.now() - (m.mpLyricAt || 0) < 6000;
+            if (hmiLyric && (!liveFresh) && hmiLyric !== m.lyric) {
+                m.lyric = hmiLyric; m.lyricSinceMs = Date.now();
+            }
         } else {
             const track = CoverArt.trackId(v);
             if (track !== null && m.trackId !== null && track !== m.trackId) {
