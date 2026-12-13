@@ -3062,12 +3062,56 @@ class HudApp {
     _holeRadius(w) { return isNum(w.holeRadius) ? w.holeRadius : 28; }
 
     /**
-     * Now playing from HmiMediaState: playerMetadata (two lines, each tagged TITLE / ARTIST / ALBUM, or three rows)
-     * and trackProgress (elapsed, total). Only the front screen's (sink FRONT). The first few values are logged, so a
-     * car's log shows what it really sends (the time unit, which source fills it).
+     * Diagnostic: dump every field the head unit sends for media, so we can find out whether it
+     * publishes lyrics and under what name. Each distinct field set is listed once; a field's value
+     * is printed whenever it changes (lyrics change line by line). Binary cover data is summarised,
+     * never printed. No effect on playback — logging only. Remove once the lyric field is known.
+     */
+    _mediaDiag(kind, v) {
+        const d = this._mediaDiagState || (this._mediaDiagState = { fields: {}, vals: {} });
+        const tag = kind + (v.sink === undefined ? '' : ':sink' + v.sink);
+        const keys = Object.keys(v);
+        const sig = keys.slice().sort().join(',');
+        if (!d.fields[sig]) {
+            d.fields[sig] = true;
+            this.log.info('media-diag ' + tag + ' FIELDS [' + keys.join(', ') + ']');
+        }
+        // flatten nested objects / arrays so a lyric hidden in e.g. lyrics: { lines: [..] } shows up.
+        // Binary cover bytes stay summarised. Depth and item count are capped to keep the log sane.
+        const flat = (o, pre, depth) => {
+            if (depth > 3) return;
+            Object.keys(o).forEach((k) => {
+                const val = o[k], path = pre ? pre + '.' + k : k;
+                if (Array.isArray(val)) {
+                    if (val.length && typeof val[0] === 'object') { flat(val[0], path + '[0]', depth + 1); return; }
+                    if (val.length && typeof val[0] === 'number') { d.vals[tag + '|' + path] = '<array ' + val.length + ' bytes>'; return; }
+                    const s = val.slice(0, 8).map((x) => (x && typeof x === 'object' ? '{' + Object.keys(x).join(',') + '}' : String(x))).join(' | ');
+                    this._mediaDiagVal(d, tag, path, s + (val.length > 8 ? ' …(+' + (val.length - 8) + ')' : ''));
+                } else if (val && typeof val === 'object') {
+                    flat(val, path, depth + 1);
+                } else {
+                    this._mediaDiagVal(d, tag, path, String(val));
+                }
+            });
+        };
+        flat(v, '', 0);
+    }
+
+    /** log a diagnostic value only when it changes (lyrics update line by line). */
+    _mediaDiagVal(d, tag, path, s) {
+        if (s.length > 300) s = s.slice(0, 300) + '…';
+        const cache = tag + '|' + path;
+        if (d.vals[cache] !== s) { d.vals[cache] = s; this.log.info('media-diag ' + tag + ' ' + path + ' = ' + s); }
+    }
+
+    /**
+     * Now playing from HmiMediaState: playerMetadata (two lines tagged TITLE / ARTIST / ALBUM, or three
+     * rows) and trackProgress (elapsed, total); front screen only (sink FRONT). CarPlay's
+     * currentItemMetadata supplies a cover file. Every field is also dumped to the log by _mediaDiag.
      */
     _mediaFeed(kind, v) {
         if (!v || typeof v !== 'object') return;
+        this._mediaDiag(kind, v);
         if (kind === 'mediaFile') {
             const file = CoverArt.coverFile(v);
             if (file) this.mediaArt.feedFile(file);
@@ -3082,8 +3126,6 @@ class HudApp {
             return;
         }
         const m = this.media || (this.media = { title: '', artist: '', elapsed: 0, total: 0, at: 0, moved: 0, trackId: null });
-        this.mediaLogged = (this.mediaLogged || 0) + 1;
-        if (this.mediaLogged <= 6) this.log.info('media ' + kind + ': ' + JSON.stringify(v).slice(0, 300));
         if (kind === 'meta') {
             const type = (t) => MEDIA_TYPES[t] || String(t || '').toUpperCase();
             const lines = [[mediaText(v.firstLineText), type(v.firstLineType)], [mediaText(v.secondLineText), type(v.secondLineType)]];
