@@ -2716,6 +2716,7 @@ class HudApp {
             c.uniform(ref, 'u_prog', w.prog.concat([-1]));
             c.uniform(ref, 'u_tile', w.tile.concat([0]));
             c.uniform(ref, 'u_hole', this._hole(w));
+            c.uniform(ref, 'u_bc', [this._bcPageOf('giallo')]);   // BC widget page (music / average / trip / map)
         } else if (w.type === 'giface' || w.type === 'gineedle') {
             // Giallo's face and needle: "tach" [cx, cy, face r, start deg, sweep deg, thousands]
             const T = w.tach, F = GIALLO_FACES[this.setting('gialloFace')] || GIALLO_FACES.yellow;
@@ -3327,15 +3328,23 @@ class HudApp {
     }
 
     /** "showWhen": "media" / "!media" (the music panel or what shows instead), "mapUp" / "!mapUp": empty otherwise.
-     *  "bcPage": "<theme>:<n>" shows only on that page of that theme's widget (the BC button turns it). */
+     *  "bcPage": "<theme>:<n>" shows only on that page of that theme's widget (the BC button turns it).
+     *  Several conditions can be ANDed with "&" (e.g. "bcPage:giallo:0&media": only the music page while a track plays). */
     _shownNow(w) {
         const sw = w.showWhen;
+        if (typeof sw !== 'string') return true;
+        if (sw.indexOf('&') > 0) return sw.split('&').every((part) => this._showOne(w, part));
+        return this._showOne(w, sw);
+    }
+
+    /** Evaluate one showWhen condition (see _shownNow). */
+    _showOne(w, sw) {
         if (sw === 'media') return this._mediaOn();
         if (sw === '!media') return !this._mediaOn();
         if (sw === 'mapUp') return this.setting('mapUp') === true;
         if (sw === '!mapUp') return this.setting('mapUp') !== true;
         if (sw === 'mapMedia') return this.setting('mapUp') === true && !!this.mediaCover;
-        if (typeof sw === 'string' && sw.indexOf('bcPage:') === 0) {
+        if (sw.indexOf('bcPage:') === 0) {
             const rest = sw.slice(7), i = rest.lastIndexOf(':');
             const theme = i > 0 ? rest.slice(0, i) : this.themeName, page = i > 0 ? Number(rest.slice(i + 1)) : Number(rest);
             return this._bcPageOf(theme) === page;
@@ -3857,13 +3866,18 @@ class HudApp {
             const ts = ['FL', 'FR', 'RL', 'RR'].map((k) => { const v = this._tyre('p', k); return isNum(v) ? (Math.round(v * 14.5038) < 30 ? 2 : 1) : 0; });
             const fuel = this._raw('fuel'), fl = isNum(fuel) ? q(fuel) : 0;
             const e = this._mediaElapsed(), pr = this._mediaOn() && e !== null && this.media.total > 0 ? q(e / this.media.total) : -1;
-            const key = bv.concat(ts, [fl, pr]).join('|');
+            // Giallo's map window is the BC widget's fourth page: u_hole opens the left panel only on bcPage:giallo:3,
+            // and u_bc drives the page dots. Both are dynamic, so include them in the key so a BC press re-uploads them.
+            const page = this._bcPageOf('giallo'), hole = this._hole(w);
+            const key = bv.concat(ts, [fl, pr, page]).concat(hole).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_barV', bv);
             x.c.uniform(x.ref, 'u_tyre', ts);
             x.c.uniform(x.ref, 'u_fuel', w.fuel.concat([fl]));
             x.c.uniform(x.ref, 'u_prog', w.prog.concat([pr]));
+            x.c.uniform(x.ref, 'u_hole', hole);
+            x.c.uniform(x.ref, 'u_bc', [page]);
         } else if (w.type === 'hfloor') {
             // Hexa: the power and torque bars (% of the engine's peaks), the fuel bar, each panel's warning
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;

@@ -3322,6 +3322,7 @@ uniform vec4 u_tyre;    // FL, FR, RL, RR: 0 no reading, 1 fine, 2 low
 uniform vec4 u_prog;    // the song's progress: left x, right x, y, done 0..1 (< 0: none)
 uniform vec4 u_tile;    // the art tile: left x, top y, size
 uniform vec4 u_hole;    // Waze's map in the left pod while it shows (w 0: none)
+uniform float u_bc;     // BC widget page index (0 now playing, 1 average, 2 trip, 3 map)
 
 const vec3 GOLD = vec3(1.0, 0.737, 0.086);
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
@@ -3495,6 +3496,16 @@ void main() {
             c *= 1.0 - 0.8 * exp(-max(dout, 0.0) / 13.0);
             c *= 1.0 - 0.82 * exp(-max(RR - 18.0 - d2, 0.0) / 24.0);
             c += (vec3(0.9) - c) * exp(-pow((dout - 24.0 - 10.0 * upc) / 3.5, 2.0)) * exp(-pow((abs(degrees(atan(p.x - C.x, C.y - p.y))) - 38.0) / 22.0, 2.0)) * 0.22;
+        }
+    }
+    // ---- the BC widget's four page dots, at the foot of the left panel (x 402, gap 10, y 566) ----
+    //      u_bc carries the current page; the active dot is gold, the others a dim blue-grey. Hidden on the map page,
+    //      where the left panel is cut open for Waze. Drawn into c (opaque) before the premultiplied-alpha output.
+    if (u_bc < 2.5 && !mapOn) {
+        for (int i = 0; i < 4; i++) {
+            float dp = length(p - vec2(402.0 + float(i) * 10.0, 566.0));
+            float on = 1.0 - step(0.5, abs(float(i) - u_bc));
+            c = mix(c, mix(vec3(0.22, 0.25, 0.33), GOLD, on), cov(dp - 2.4));
         }
     }
     float al = 1.0 - ma * vis;

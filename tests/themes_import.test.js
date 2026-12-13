@@ -146,3 +146,24 @@ runway.widgets.filter((widget) => /^bcPage:runway:[02]$/.test(widget.showWhen ||
 // the three-digit "100" tick needs > 87 px (w_num2 advances 29 px) and must not be clipped
 const tick100 = runway.widgets.find((widget) => widget.text === '100' && widget.font === 'w_num2');
 assert(tick100 && tick100.w >= 90, 'the "100" average tick box must be wide enough (no clipping)');
+// Giallo's left-panel music widget becomes a four-page BC widget (music / average / trip / map).
+const giallo = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'giallo.json'), 'utf8'));
+assert.strictEqual(giallo._bcPages, 4, 'Giallo should declare four BC pages');
+assert.strictEqual(giallo.mapLive, true, 'Giallo should keep its map window live (no rebuild on page change)');
+const gialloBases = giallo.widgets.filter((widget) => widget.type === 'gibase');
+assert(gialloBases.length === 2 && gialloBases.every((widget) => widget.holeWhen === 'bcPage:giallo:3'),
+    'both Giallo backdrops should open the map hole on BC page 3');
+assert(giallo.widgets.some((widget) => widget.text === '{{mediaTitle}}' && widget.showWhen === 'bcPage:giallo:0'),
+    'Giallo now-playing page should show the live title');
+assert(giallo.widgets.some((widget) => widget.text === '{{avgCons}}' && widget.showWhen === 'bcPage:giallo:1')
+    && giallo.widgets.some((widget) => widget.text === '{{avgSpeed}}' && widget.showWhen === 'bcPage:giallo:1'),
+    'Giallo average page should show live consumption and speed');
+assert(giallo.widgets.some((widget) => widget.text === '{{tripDist}}' && widget.showWhen === 'bcPage:giallo:2'),
+    'Giallo trip page should show live distance');
+// the "media" cover art is gated on page 0 AND media playing (an ANDed showWhen)
+assert(giallo.widgets.some((widget) => widget.type === 'mediaart' && widget.showWhen === 'bcPage:giallo:0&media'),
+    'Giallo cover art should require the music page and a playing track');
+assert(shaders.gibase.includes('uniform float u_bc;') && hudSource.includes("c.uniform(ref, 'u_bc', [this._bcPageOf('giallo')])"),
+    'Giallo shader and hud.js should agree on the u_bc page uniform');
+assert(!giallo.widgets.some((widget) => /mapUp/.test(String(widget.toggle))),
+    'Giallo should not gate its BC widgets on the old mapUp toggle');
