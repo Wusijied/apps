@@ -4669,4 +4669,573 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT };
+// ---- ShakTheme / EVO theme shaders (ported from ShakHybridLab/apps) ----
+const EVO = `// The Shak theme in one cluster-render "effect" layer (GLSL ES 1.00), after the owner's picture of a race cluster (23 Nov 2026): on black,
+// neon magenta lines; the rev counter as a band of blocks stretched across the top (flat in the middle, its two ends bending down on rounded
+// shoulders), the speed as the same band upside down at the bottom, the two joined into a hexagon by slanted sides; a visor line under the revs'
+// numbers; the gear's slanted box; the ledge and the tray of the bottom row. The Waze map shows in the hexagon while
+// u_hole is 1 (cut through u_hr). The side panels are chamfered, outlined in neon; the bottom row's bars are their own layer (EVOBARS). Each band is a path symmetric about x 960: A = [y of its straight part, half length of the straight part,
+// the shoulder's radius, the end's angle (radians)], B = [length of the end, the band's width, 1 = bends down (the revs) / -1 = bends up (the
+// speed), blocks]. The band lies on the inner side of its path. v_uv (0,0) is the top-left.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec2 u_rect;
+uniform vec2 u_org;
+uniform vec4 u_ra;        // the rev band's path (A, B above)
+uniform vec4 u_rb;
+uniform vec4 u_sa;        // the speed band's path
+uniform vec4 u_sb;
+uniform vec4 u_va;        // the visor line's path
+uniform vec4 u_vb;
+uniform float u_hole;     // 1: the map shows in the hexagon
+uniform vec4 u_hr;        // the map's window: x, y, w, h
+uniform float u_rev;      // 0..1 along the rev band
+uniform float u_speed;    // 0..1 along the speed band
+uniform vec2 u_zone;      // the speed's and the revs' zone: 0 = none, 2 = in it
+uniform float u_redFrom;  // 0..1 along the rev band: red blocks from here (2 = none)
+uniform float u_szone;    // 0..1 along the speed band: red blocks from the speed zone's start (2 = none), as on the picture
+uniform vec4 u_hy;        // the hybrid rev counter's colour (a = 1 while the battery drives or charges)
+
+uniform vec3 u_mag;       // the neon's colour: magenta, or the drive mode's (blue in Electric, red in Sport: hud.js, setting accentByMode)
+uniform float u_peak;     // the rev band's held peak 0..1 (0 = none): its block outlined in white
+#define MAG u_mag
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float len64(vec2 v) { return length(v / 64.0) * 64.0; }       // (half precision cannot hold a squared panel length)
+vec4 over(vec4 top, vec4 under) {
+    float k = under.a * (1.0 - top.a), a = top.a + k;
+    return vec4((top.rgb * top.a + under.rgb * k) / max(a, 0.0001), a);
+}
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = (p - a) / 64.0, ba = (b - a) / 64.0; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h) * 64.0; }
+// signed distance to the line a -> b, > 0 on its left (outside, for a polygon drawn clockwise on screen)
+float hp(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return dot(p - a, vec2(d.y, -d.x)); }
+vec4 neon(float d, float w, vec4 c) {
+    c = over(vec4(MAG, 0.4 * exp(-max(d - w, 0.0) / 6.0)), c);
+    return over(vec4(mix(MAG, vec3(1.0, 0.85, 0.97), 0.35), cov(d - w)), c);
+}
+// blue, white, red along a band (the owner, 23 Nov 2026: "bleu blanc rouge, le compte-tours et la vitesse")
+vec3 ramp(float t) {
+    vec3 a = mix(vec3(0.12, 0.36, 1.0), vec3(0.94, 0.96, 1.0), smoothstep(0.0, 0.42, t));
+    return mix(a, vec3(1.0, 0.14, 0.18), smoothstep(0.58, 0.9, t));
+}
+// where p stands against a path: x = its distance (> 0 on the band's side), y = how far along it from the middle (< 0 on the left), z = half its length
+vec3 pathAt(vec2 p, vec4 A, vec4 B) {
+    float f = B.z;
+    vec2 q = vec2(abs(p.x - 960.0), f * p.y);
+    float y0 = f * A.x, a = A.y, R = A.z, ph = A.w;
+    float cx = clamp(q.x, 0.0, a);
+    float d = len64(q - vec2(cx, y0)), sd = q.y >= y0 ? d : -d, s = cx;
+    vec2 C = vec2(a, y0 + R), v = q - C;
+    float an = clamp(atan(v.x, -v.y), 0.0, ph);
+    float d2 = len64(q - C - R * vec2(sin(an), -cos(an)));
+    if (d2 < d) { d = d2; sd = len64(v) <= R ? d2 : -d2; s = a + R * an; }
+    vec2 T = C + R * vec2(sin(ph), -cos(ph)), dir = vec2(cos(ph), sin(ph)), nr = vec2(-sin(ph), cos(ph));
+    float u = clamp(dot(q - T, dir), 0.0, B.x);
+    float d3 = len64(q - T - dir * u);
+    if (d3 < d) { d = d3; sd = dot(q - T, nr) >= 0.0 ? d3 : -d3; s = a + R * ph + u; }
+    float L = a + R * ph + B.x;
+    return vec3(sd, p.x < 960.0 ? -s : s, L);
+}
+// the end of a path (its right one; mirror x for the left), on its outer edge pushed out by o px
+vec2 pathEnd(vec4 A, vec4 B, float o) {
+    float ph = A.w;
+    vec2 e = vec2(A.y + A.z * sin(ph) + B.x * cos(ph), B.z * A.x + A.z * (1.0 - cos(ph)) + B.x * sin(ph)) - o * vec2(-sin(ph), cos(ph));
+    return vec2(960.0 + e.x, B.z * e.y);
+}
+// tk: the scale's ticks, one at each number (owner, 23 Nov 2026: "des traits pour chaque étape"): steps, and the band of distances they span
+vec4 band(vec3 at, vec4 B, float v, float zone, float redFrom, vec4 hy, vec3 tk, float pk, vec4 c) {
+    float d = at.x, w = B.y;
+    if (d < -30.0 || d > w + 30.0) return c;
+    float t = 0.5 + at.y / (2.0 * at.z);
+    float inside = step(abs(at.y), at.z - 0.01);
+    float n = B.w, k = floor(t * n), f = fract(t * n);
+    float tc = (k + 0.5) / n;
+    float on = step(tc, v) * step(0.002, v);
+    // a block: a thin gap between blocks, the band's width
+    float block = cov(abs(f - 0.5) * at.z * 2.0 / n - (at.z / n - 1.6)) * cov(-d + 0.5) * cov(d - w + 0.5) * inside;
+    vec3 col = mix(ramp(tc), vec3(1.0, 0.16, 0.2), max(step(redFrom, tc), clamp(zone * 0.5, 0.0, 1.0) * on));
+    col = mix(col, hy.rgb, hy.a * on);
+    // the lit part glows, the unlit blocks stay dark in their own colour
+    c = over(vec4(col, on * 0.4 * exp(-max(max(-d, d - w), 0.0) / 8.0) * inside * step(t, v)), c);
+    c = over(vec4(col * mix(0.22, 1.0, on) * (0.82 + 0.18 * smoothstep(0.0, w, d)), block * mix(0.9, 1.0, on)), c);
+    // the held peak (the highest rpm of the last moments): its block outlined in white, a few seconds, as on Navi and Sport
+    float pb = pk > v + 0.01 ? step(abs(k - floor(pk * n)), 0.5) : 0.0;
+    float edge = block * (1.0 - cov(abs(f - 0.5) * at.z * 2.0 / n - (at.z / n - 4.0)) * cov(-d + 2.5) * cov(d - w + 2.5));
+    c = over(vec4(1.0, 1.0, 1.0, 0.95 * pb * edge), c);
+    // the frame: a silver line on the outer edge with the neon just outside it, a thin dark-magenta line on the inner edge
+    c = over(vec4(0.86, 0.88, 0.94, 0.9 * cov(abs(d + 3.0) - 0.8) * inside), c);
+    c = over(vec4(MAG, (0.45 * exp(-abs(d + 9.0) / 5.0) + cov(abs(d + 9.0) - 1.0)) * inside), c);
+    c = over(vec4(MAG * 0.8, 0.6 * cov(abs(d - w - 4.0) - 0.7) * inside), c);
+    // the ticks: a short white line at each step of the scale (red from the red zone on), between the band and its numbers
+    float e = 1.6 / (2.0 * at.z);                       // the two end ticks sit just inside the band's ends (past them the distance turns round)
+    float ts = clamp(floor(t * tk.x + 0.5) / tk.x, e, 1.0 - e);
+    float tl = cov(abs((t - ts) * 2.0 * at.z) - 1.3) * cov(max(tk.y - d, d - tk.z)) * inside;
+    c = over(vec4(ts >= redFrom - 0.001 ? vec3(1.0, 0.2, 0.22) : vec3(0.95, 0.96, 1.0), 0.95 * tl), c);
+    return c;
+}
+
+void main() {
+    vec2 p = v_uv * u_rect + u_org;
+    vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
+    // the cluster's outline, the ledge over the bottom row, the dividers under the side panels' top rows
+    // (the sides 50 px further in than at first: BMW's parking brake light sits at the top right, x ~1845..1900, y ~225..270, the car's photo of 23 Nov 2026)
+    float o = segD(p, vec2(90.0, 616.0), vec2(105.0, 262.0));
+    o = min(o, segD(p, vec2(105.0, 262.0), vec2(190.0, 163.0)));
+    o = min(o, segD(p, vec2(190.0, 163.0), vec2(700.0, 76.0)));
+    o = min(o, segD(p, vec2(700.0, 76.0), vec2(830.0, 76.0)));
+    o = min(o, segD(p, vec2(830.0, 76.0), vec2(872.0, 36.0)));
+    o = min(o, segD(p, vec2(1048.0, 36.0), vec2(1090.0, 76.0)));
+    o = min(o, segD(p, vec2(1090.0, 76.0), vec2(1220.0, 76.0)));
+    o = min(o, segD(p, vec2(1220.0, 76.0), vec2(1730.0, 163.0)));
+    o = min(o, segD(p, vec2(1730.0, 163.0), vec2(1815.0, 262.0)));
+    o = min(o, segD(p, vec2(1815.0, 262.0), vec2(1830.0, 616.0)));
+    // the ledge over the bottom row, dipping into the middle tray (oil, coolant) whose sides run down to the bottom edge, as on the picture
+    o = min(o, segD(p, vec2(90.0, 616.0), vec2(588.0, 616.0)));
+    o = min(o, segD(p, vec2(588.0, 616.0), vec2(618.0, 628.0)));
+    o = min(o, segD(p, vec2(618.0, 628.0), vec2(1302.0, 628.0)));
+    o = min(o, segD(p, vec2(1302.0, 628.0), vec2(1332.0, 616.0)));
+    o = min(o, segD(p, vec2(1332.0, 616.0), vec2(1830.0, 616.0)));
+    o = min(o, segD(p, vec2(618.0, 628.0), vec2(652.0, 716.0)));
+    o = min(o, segD(p, vec2(1302.0, 628.0), vec2(1268.0, 716.0)));
+    // the hexagon's slanted sides, from the rev band's ends to the speed band's, on their neon lines
+    vec2 re = pathEnd(u_ra, u_rb, 9.0), se = pathEnd(u_sa, u_sb, 9.0);
+    o = min(o, segD(p, re, se));
+    o = min(o, segD(p, vec2(1920.0 - re.x, re.y), vec2(1920.0 - se.x, se.y)));
+    // the side panels, as on the picture: a chamfered panel on each side (the right one mirrors the left), dark inside with a faint diagonal
+    // hatch and a magenta glow along its edge, outlined in neon; the time row sits above the left one, the drive mode above the right one
+    vec2 m = vec2(p.x < 960.0 ? p.x : 1920.0 - p.x, p.y);
+    float pd = max(max(max(hp(m, vec2(118.0, 290.0), vec2(165.0, 214.0)), hp(m, vec2(165.0, 214.0), vec2(480.0, 214.0))),
+                       max(hp(m, vec2(480.0, 214.0), vec2(502.0, 238.0)), hp(m, vec2(502.0, 238.0), vec2(540.0, 520.0)))),
+                   max(max(hp(m, vec2(540.0, 520.0), vec2(520.0, 600.0)), hp(m, vec2(520.0, 600.0), vec2(160.0, 600.0))),
+                       max(hp(m, vec2(160.0, 600.0), vec2(118.0, 540.0)), hp(m, vec2(118.0, 540.0), vec2(118.0, 290.0)))));
+    float hatch = 0.5 + 0.5 * step(fract((p.x + p.y) / 7.0), 0.45);
+    c = over(vec4(mix(vec3(0.03, 0.01, 0.035), vec3(0.06, 0.015, 0.06), hatch), step(pd, 0.0)), c);
+    c = over(vec4(MAG, 0.32 * exp(pd / 16.0) * step(pd, 0.0)), c);
+    o = min(o, abs(pd));
+    c = neon(o, 1.0, c);
+    // inside the hexagon (inside both bands' outer edges, inside the slanted sides): a magenta glow along the sides with a faint hatch, as on the picture
+    vec3 aR = pathAt(p, u_ra, u_rb), aS = pathAt(p, u_sa, u_sb);
+    vec2 sd = normalize(vec2(se.y - re.y, re.x - se.x));
+    float side = -dot(vec2(abs(p.x - 960.0) + 960.0, p.y) - re, sd);         // > 0 inside
+    float inHex = step(0.0, aR.x) * step(0.0, aS.x) * step(0.0, side);
+    c = over(vec4(0.42, 0.03, 0.3, inHex * 0.42 * exp(-side / 70.0) * (0.75 + 0.25 * step(fract((p.x - p.y) / 6.0), 0.5))), c);
+    // the visor under the revs' numbers, its ends running out to the side panels
+    vec3 vs = pathAt(p, u_va, u_vb);
+    vec2 ve = pathEnd(u_va, u_vb, 0.0);
+    float vl = min(abs(vs.x) + step(vs.z - 0.01, abs(vs.y)) * 99.0, min(segD(p, ve, vec2(ve.x + 110.0, ve.y)), segD(p, vec2(1920.0 - ve.x, ve.y), vec2(1810.0 - ve.x, ve.y))));
+    if (u_hole < 0.5) c = neon(vl, 1.0, c);         // (not with the map: its three lines showed through round the map, the car's photo of 23 Nov 2026)
+    // the gear's slanted box (in the hexagon, or on the left while the map is up)
+    vec2 gc = u_hole > 0.5 ? vec2(1615.0, 425.0) : vec2(960.0, 454.0);     // (with the map: the right panel, in place of the BC views)
+    vec2 gq = p - gc;
+    gq.x += gq.y * 0.3;
+    float gd = max(abs(gq.x) - 86.0, abs(gq.y) - 30.0);
+    c = over(vec4(0.14, 0.0, 0.1, 0.85 * cov(gd)), c);
+    c = neon(abs(gd), 1.0, c);
+    // the map's window
+    if (u_hole > 0.5) {
+        vec2 hs = u_hr.zw * 0.5;
+        vec2 hq = abs(p - (u_hr.xy + hs)) - (hs - vec2(24.0));
+        float hd = len64(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - 24.0;
+        c.a *= clamp(hd + 0.5, 0.0, 1.0);
+    }
+    c = band(aR, u_rb, u_rev, u_zone.y, u_redFrom, u_hy, vec3(7.0, u_rb.y + 5.0, u_rb.y + 17.0), u_peak, c);
+    c = band(aS, u_sb, u_speed, 0.0, u_szone, vec4(0.0), vec3(8.0, u_sb.y + 5.0, u_sb.y + 11.0), 0.0, c);      // (short ticks: the numbers sit close, the map window reaches lower)
+    gl_FragColor = c;
+}
+`;
+
+const EVOBARS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec4 u_box;       // the layer on the panel: x, y, w, h
+uniform vec4 u_lv;        // the bars' levels 0..1: fuel, battery, oil, coolant
+uniform vec3 u_bF;
+uniform vec3 u_bB;
+uniform vec3 u_bO;
+uniform vec3 u_bC;
+uniform vec3 u_bP;        // the left panel's live energy (the Shak theme without the map): the electric power and the recuperation
+uniform vec3 u_bR;
+uniform vec2 u_lv2;       // their levels 0..1
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 top, vec4 under) {
+    float k = under.a * (1.0 - top.a), a = top.a + k;
+    return vec4((top.rgb * top.a + under.rgb * k) / max(a, 0.0001), a);
+}
+// a bar of slanted blocks along the bottom, as on the picture: 22 px blocks leaning right, 6 px apart, lit to the level, each block in the blue ->
+// white -> red of the bands, left to right (owner, 23 Nov 2026: "bleu blanc rouge dégradé dans tous les petits carrés"); with "low" 1 (the fuel,
+// the battery) it fills from the right, so the red blocks are the last ones left; the top half a little lighter; the blocks above the level dark with a thin outline
+vec3 bwr(float t) {
+    vec3 a = mix(vec3(0.15, 0.42, 1.0), vec3(0.94, 0.96, 1.0), smoothstep(0.0, 0.45, t));
+    return mix(a, vec3(1.0, 0.16, 0.2), smoothstep(0.55, 1.0, t));
+}
+vec4 bar(vec2 p, vec3 b, float lv, float low, vec4 c) {
+    float dy = p.y - b.y;
+    float x = p.x - b.x + dy * 0.55;
+    if (x < -6.0 || x > b.z + 6.0 || abs(dy) > 14.0) return c;
+    float n = floor((b.z + 6.0) / 28.0);
+    float k = floor(x / 28.0), m = x - k * 28.0;
+    float inb = step(0.0, k) * step(k, n - 1.0);
+    float body = cov(abs(m - 11.0) - 11.0) * cov(abs(dy) - 7.0) * inb;
+    float tk = (k + 0.5) / n;
+    // a level that empties ("low" 1: the fuel, a charge) fills from the right: its last blocks, the red ones, are what is left when little is
+    // (owner, 23 Nov 2026: "vraiment bleu blanc rouge, pas rouge blanc bleu", and red when there is little left)
+    float kk = low > 0.5 ? n - 1.0 - k : k;
+    float on = step(kk + 0.5, lv * n + 0.001) * step(0.01, lv);
+    vec3 col = bwr(tk);
+    c = over(vec4(col, on * 0.4 * exp(-abs(dy) / 5.0) * inb * step(-3.0, m) * step(m, 25.0)), c);
+    vec3 lit = min(col * (dy < -1.0 ? 1.12 : 0.92) + (dy < -1.0 ? 0.06 : 0.0), vec3(1.0));
+    float rim = body * (1.0 - cov(abs(m - 11.0) - 9.8) * cov(abs(dy) - 5.8));
+    c = over(vec4(on > 0.5 ? lit : vec3(0.07, 0.07, 0.1), body), c);
+    c = over(vec4(col * 0.75, (1.0 - on) * 0.85 * rim), c);
+    return c;
+}
+
+void main() {
+    vec2 p = v_uv * u_box.zw + u_box.xy;
+    vec4 c = vec4(0.0);
+    c = bar(p, u_bF, u_lv.x, 1.0, c);      // fuel: red at the empty end
+    c = bar(p, u_bO, u_lv.z, 0.0, c);      // oil and coolant: blue cold, red hot
+    c = bar(p, u_bC, u_lv.w, 0.0, c);
+    c = bar(p, u_bB, u_lv.y, 1.0, c);      // battery: red at the empty end
+    c = bar(p, u_bP, u_lv2.x, 0.0, c);     // the live energy
+    c = bar(p, u_bR, u_lv2.y, 0.0, c);
+    gl_FragColor = c;
+}
+`;
+
+const EVBARS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec4 u_box;
+uniform vec2 u_bx;
+uniform vec4 u_ry;
+uniform vec4 u_lv;
+uniform float u_pitch;    // a block and its gap, px (28; the drive settings' three levels: three wide blocks)
+uniform vec4 u_lo;        // 1: red at the bar's empty end (a charge, a fuel level), 0: blue -> white -> red as it fills
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 top, vec4 under) {
+    float k = under.a * (1.0 - top.a), a = top.a + k;
+    return vec4((top.rgb * top.a + under.rgb * k) / max(a, 0.0001), a);
+}
+// a bar of slanted blocks along the bottom, as on the picture: 22 px blocks leaning right, 6 px apart, lit to the level, each block in the blue ->
+// white -> red of the bands, left to right (owner, 23 Nov 2026: "bleu blanc rouge dégradé dans tous les petits carrés"); with "low" 1 (the fuel,
+// the battery) it fills from the right, so the red blocks are the last ones left; the top half a little lighter; the blocks above the level dark with a thin outline
+vec3 bwr(float t) {
+    vec3 a = mix(vec3(0.15, 0.42, 1.0), vec3(0.94, 0.96, 1.0), smoothstep(0.0, 0.45, t));
+    return mix(a, vec3(1.0, 0.16, 0.2), smoothstep(0.55, 1.0, t));
+}
+vec4 bar(vec2 p, vec3 b, float lv, float low, vec4 c) {
+    float dy = p.y - b.y;
+    float x = p.x - b.x + dy * 0.55;
+    if (x < -6.0 || x > b.z + 6.0 || abs(dy) > 14.0) return c;
+    float n = floor((b.z + 6.0) / u_pitch);
+    float k = floor(x / u_pitch), m = x - k * u_pitch, hb = (u_pitch - 6.0) * 0.5;
+    float inb = step(0.0, k) * step(k, n - 1.0);
+    float body = cov(abs(m - hb) - hb) * cov(abs(dy) - 7.0) * inb;
+    float tk = (k + 0.5) / n;
+    // a level that empties ("low" 1: the fuel, a charge) fills from the right: its last blocks, the red ones, are what is left when little is
+    // (owner, 23 Nov 2026: "vraiment bleu blanc rouge, pas rouge blanc bleu", and red when there is little left)
+    float kk = low > 0.5 ? n - 1.0 - k : k;
+    float on = step(kk + 0.5, lv * n + 0.001) * step(0.01, lv);
+    vec3 col = bwr(tk);
+    c = over(vec4(col, on * 0.4 * exp(-abs(dy) / 5.0) * inb * step(-3.0, m) * step(m, u_pitch - 3.0)), c);
+    vec3 lit = min(col * (dy < -1.0 ? 1.12 : 0.92) + (dy < -1.0 ? 0.06 : 0.0), vec3(1.0));
+    float rim = body * (1.0 - cov(abs(m - hb) - (hb - 1.2)) * cov(abs(dy) - 5.8));
+    c = over(vec4(on > 0.5 ? lit : vec3(0.07, 0.07, 0.1), body), c);
+    c = over(vec4(col * 0.75, (1.0 - on) * 0.85 * rim), c);
+    return c;
+}
+vec4 row(vec2 p, float y, float lv, float lo, vec4 c) {
+    if (y <= 0.0 || abs(p.y - y) > 14.0) return c;
+    return bar(p, vec3(u_bx.x, y, u_bx.y - u_bx.x), lv, lo, c);
+}
+void main() {
+    vec2 p = v_uv * u_box.zw + u_box.xy;
+    vec4 c = vec4(0.0);
+    c = row(p, u_ry.x, u_lv.x, u_lo.x, c);
+    c = row(p, u_ry.y, u_lv.y, u_lo.y, c);
+    c = row(p, u_ry.z, u_lv.z, u_lo.z, c);
+    c = row(p, u_ry.w, u_lv.w, u_lo.w, c);
+    gl_FragColor = c;
+}
+`;
+
+const MPANEL = `// M Blade's view panel in one cluster-render "effect" layer (GLSL ES 1.00). BMW M's own cluster opens its views (the engine's
+// readings, the tyres...) in a blue panel on the left, in place of the speed scale: the hexagon's shape carried on to the far left (owner's
+// photos of Nov 18 2026). The panel: a band whose two sides are both "<" (the left one ends in a point, the right one follows the hexagon's
+// left side a gap away), flat top and bottom, dark blue lit towards the right, a lighter facet like the hexagon's panels, a thin light line
+// along the top, the bottom and the point. Up to four level bars across it (u_ry), each a thin track with marks (u_div parts), a red end
+// (u_rz) and the level lit in its tone. v_uv (0,0) is the top-left.
+precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform vec4 u_pan;    // the point's y, the sides' slope (x per y px), the band's width, the point's x (layer px)
+uniform vec2 u_bx;     // the bars' left and right ends x
+uniform vec4 u_ry;     // each bar's middle y (< 0: no bar)
+uniform vec4 u_lvl;      // each bar's level 0..1
+uniform vec4 u_rz;     // where each bar's red end starts 0..1 (>= 1: none)
+uniform vec4 u_tone;   // each bar's colour: 0 white, 1 cold blue, 2 warm green, 3 red, 4 dark red, 5 light blue
+uniform float u_div;   // the marks cut each bar in this many parts (2: the ends and the middle)
+uniform float u_seg;   // each bar's segments (24: a fine band; 3: the drive view's three steps)
+uniform float u_lean;  // the bars' lean, x per y px (0: upright)
+uniform float u_rule;  // the thin line between two rows is this far above a row's bar (M Blade: 47)
+uniform float u_mode;  // 0: the rows of bars; 1: the tyres' view (the car from above, see tyresView)
+uniform vec4 u_wh;     // the tyres' view: each wheel's state, front left, front right, rear left, rear right (0 fine, 1 low, 2 very low)
+uniform float u_flip;  // 1: the panel mirrored, its point to the right and its two colour bands on the left (with the Waze map up: right of the blade)
+uniform float u_bs;    // the colour bands' and the facet's size (1; the small panel beside the map: 0.42)
+uniform float u_car;   // the tyres' view: the car's size (1); under 1 the car alone, no plate behind the readings (the small panel)
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 t, vec4 u) {
+    float k = u.a * (1.0 - t.a), a = t.a + k;
+    return vec4((t.rgb * t.a + u.rgb * k) / max(a, 0.0001), a);
+}
+vec3 tone(float t) {
+    if (t < 0.5) return vec3(0.94, 0.96, 1.0);
+    if (t < 1.5) return vec3(0.3, 0.62, 1.0);
+    if (t < 2.5) return vec3(0.2, 0.85, 0.5);
+    if (t < 3.5) return vec3(1.0, 0.16, 0.2);
+    if (t < 4.5) return vec3(0.47, 0.06, 0.09);
+    return vec3(0.31, 0.71, 1.0);
+}
+// A level bar in the hexagon's own language (19 Nov 2026, the owner: "trop simple", "moderne"): a leaning band cut in segments (u_seg; a wide
+// gap between few segments, as the drive view's three steps), a faint track with its red end, the level lit in its tone and brighter towards the
+// top, a soft glow of that tone above and under it, a white needle at the level and small marks under the band (u_div parts).
+vec4 bar(vec2 p, float y, float v, float rz, float t, vec4 c) {
+    float dy = p.y - y;
+    if (y < 0.0 || abs(dy) > 24.0) return c;
+    float x0 = u_bx.x, x1 = u_bx.y, L = x1 - x0, H = 9.0;
+    float xs = p.x + dy * u_lean;                                     // the band leans (M Blade: 0.5, as the blade does): its top to the right
+    float n = max(u_seg, 1.0), sw = L / n, sx = mod(xs - x0, sw), gap = n > 6.0 ? 3.0 : 6.0;
+    float fs = (floor((xs - x0) / sw) + 0.5) / n;                     // the middle of this segment, 0..1
+    float inX = cov(max(x0 - xs, xs - x1)), inY = cov(abs(dy) - H);
+    float a = inX * inY * cov(max(gap * 0.5 - sx, sx - (sw - gap * 0.5)));
+    vec3 red = vec3(1.0, 0.2, 0.25), col = fs >= rz ? red : tone(t);
+    float on = step(0.002, v), xv = x0 + clamp(v, 0.0, 1.0) * L;
+    float lit = on * step(fs, v + 0.5 / n - 0.001);
+    // the needle, the lit segments, the track, then the glow under them all
+    vec4 top = vec4(1.0, 1.0, 1.0, 0.95 * on * cov(abs(xs - xv) - 1.5) * cov(abs(dy) - H - 4.0));
+    top = over(top, vec4(col * (1.0 - 0.3 * clamp((dy + H) / (2.0 * H), 0.0, 1.0)) + 0.1, lit * a));
+    top = over(top, vec4(fs >= rz ? red : vec3(0.55, 0.68, 0.95), (fs >= rz ? 0.36 : 0.2) * a));
+    if (n > 6.0 && u_div > 0.5) {                                     // (u_div under 1: no marks, as in the other themes' card, whose rows are close)
+        float m = floor((xs - x0) / L * u_div + 0.5) / u_div, xm = x0 + clamp(m, 0.0, 1.0) * L;
+        top = over(top, vec4(m >= rz ? red : vec3(0.8, 0.86, 1.0), 0.75 * cov(abs(xs - xm) - 1.0) * cov(abs(dy - H - 8.0) - 3.0)));
+    }
+    float gy = clamp(1.0 - (abs(dy) - H) / 13.0, 0.0, 1.0);
+    top = over(top, vec4(tone(t), 0.3 * on * cov(max(x0 - xs, xs - xv)) * gy * gy));
+    return over(top, c);
+}
+// a thin line across the panel above a row: the rows read as a list
+vec4 rule(vec2 p, float y, float u, vec4 c) {
+    if (y < 0.0) return c;
+    return over(vec4(0.5, 0.68, 1.0, 0.22 * cov(abs(p.y - (y - u_rule)) - 0.6) * step(0.05, u) * step(u, 0.95)), c);
+}
+float rbox(vec2 q, vec2 half_, float r) { return length(max(abs(q) - (half_ - r), 0.0)) - r; }
+// (green while the tyre is fine since 19 Nov 2026: the owner, "ajoute des couleurs sur les roues")
+vec3 wheelTone(float t) { return t < 0.5 ? vec3(0.2, 0.85, 0.5) : t < 1.5 ? vec3(1.0, 0.8, 0.2) : vec3(1.0, 0.2, 0.25); }
+// One wheel of the tyres' view (sxn, syn: -1 / 1 for left / right, front / rear; wt: its state) with its plate and line, for the quarter the pixel is in:
+// no "for" and no "int", which no drawing that shows on the car uses (the car answered "effect did not compile" for the views, 21 Nov 2026).
+vec4 tyreWheel(vec4 top, vec2 q, vec2 ctr, float sxn, float syn, float wt, float s, float wy, float bw) {
+    vec2 wc = vec2(sxn * (bw + 5.0 * s), syn * wy);
+    float dw = rbox(q - wc, vec2(9.0, 25.0) * s, 5.0 * s);
+    top = over(top, vec4(wheelTone(wt), cov(dw)));
+    top = over(top, vec4(wheelTone(wt), 0.3 * clamp(1.0 - dw / 10.0, 0.0, 1.0) * step(0.5, wt)));
+    if (s >= 0.99) {                                              // (the small panel: the car alone)
+        vec2 tc = vec2(sxn < 0.0 ? u_bx.x : u_bx.y, syn < 0.0 ? u_ry.x : u_ry.y) - ctr;
+        float dt = rbox(q - tc, vec2(58.0, 42.0), 10.0);
+        top = over(top, vec4(0.5, 0.7, 1.0, 0.6 * cov(abs(dt) - 0.8)));
+        top = over(top, vec4(0.01, 0.05, 0.16, 0.5 * cov(dt)));
+        // the line from the plate's inner side to the wheel
+        float lx0 = min(tc.x - sxn * 58.0, wc.x + sxn * 9.0), lx1 = max(tc.x - sxn * 58.0, wc.x + sxn * 9.0);
+        top = over(top, vec4(0.5, 0.7, 1.0, 0.5 * cov(abs(q.y - wc.y) - 0.7) * step(lx0, q.x) * step(q.x, lx1)));
+    }
+    return top;
+}
+// The tyres' view: the car seen from above in the middle (a body that narrows to the nose, its two windows, a light outline), its four wheels each in
+// its tyre's state (u_wh: 0 fine, 1 low, 2 very low), and a glass plate behind each corner's readings (u_bx: the plates' middles x, u_ry.xy: y), with a
+// line from the plate to its wheel.
+vec4 tyresView(vec2 p, vec4 c) {
+    vec2 ctr = vec2(0.5 * (u_bx.x + u_bx.y), 0.5 * (u_ry.x + u_ry.y)), q = p - ctr;
+    float s = u_car;
+    float wy = 0.5 * (u_ry.y - u_ry.x) - 4.0 * s, bl = wy + 36.0 * s, bw = 44.0 * s;
+    vec4 top = vec4(0.0);
+    // each wheel, its plate and its line lie in their own quarter round the car's middle: the one of this pixel's quarter is drawn
+    float sxn = q.x < 0.0 ? -1.0 : 1.0, syn = q.y < 0.0 ? -1.0 : 1.0;
+    float wt = q.x < 0.0 ? (q.y < 0.0 ? u_wh.x : u_wh.z) : (q.y < 0.0 ? u_wh.y : u_wh.w);
+    top = tyreWheel(top, q, ctr, sxn, syn, wt, s, wy, bw);
+    // the body: narrower towards the nose (up)
+    vec2 b = vec2(q.x * (1.0 + 0.2 * clamp((-q.y - 0.25 * bl) / (0.75 * bl), 0.0, 1.0)), q.y);
+    float db = rbox(b, vec2(bw, bl), 24.0 * s);
+    vec4 body = vec4(0.6, 0.78, 1.0, 0.85 * cov(abs(db) - 1.0));
+    body = over(body, vec4(0.5, 0.72, 1.0, 0.55 * cov(rbox(b - vec2(0.0, -0.36 * bl), vec2(bw - 11.0 * s, 0.13 * bl), 7.0 * s))));
+    body = over(body, vec4(0.5, 0.72, 1.0, 0.4 * cov(rbox(b - vec2(0.0, 0.52 * bl), vec2(bw - 13.0 * s, 0.09 * bl), 6.0 * s))));
+    body = over(body, vec4(0.5, 0.72, 1.0, 0.35 * cov(abs(rbox(b - vec2(0.0, 0.06 * bl), vec2(bw - 9.0 * s, 0.3 * bl), 10.0 * s)) - 0.7)));
+    body = over(body, vec4(mix(vec3(0.05, 0.14, 0.36), vec3(0.02, 0.06, 0.18), clamp(0.5 + q.y / (2.0 * bl), 0.0, 1.0)), 0.92 * cov(db)));
+    top = over(body, top);
+    return over(top, c);
+}
+void main() {
+    vec2 p = v_uv * u_size;
+    float k = u_pan.y, cs = 1.0 / sqrt(1.0 + k * k);
+    float px = u_flip > 0.5 ? u_size.x - p.x : p.x;                  // (mirrored: the point to the right)
+    float xl = u_pan.w + abs(p.y - u_pan.x) * k;
+    float u = (px - xl) / u_pan.z;                                  // 0 on the left side, 1 on the right one
+    float d = max(max(-u, u - 1.0) * u_pan.z * cs, max(1.0 - p.y, p.y - u_size.y + 1.0));
+    float inside = cov(d);
+    if (inside <= 0.0) { gl_FragColor = vec4(0.0); return; }
+    // (darker since 19 Nov 2026, the owner: "le fond un peu plus foncé": the readings stand out, the hexagon stays the bright piece)
+    vec4 c = vec4(mix(vec3(0.015, 0.045, 0.16), vec3(0.04, 0.14, 0.42), u * u), 1.0);
+    // a lighter facet along the upper arm, as the hexagon's panels
+    c = over(vec4(0.08, 0.26, 0.66, 0.4 * step(p.y, u_pan.x) * cov(abs(u - 0.7) * u_pan.z * cs - 34.0 * u_bs)), c);
+    // two leaning bands along the panel's right side, in the theme's own two colours (its light blue, its blade's red), fading towards the
+    // point: the panel ends on colour where it meets the hexagon (owner, 19 Nov 2026: "ajouter des couleurs derrière le fond")
+    float du = u * u_pan.z * cs, wR = u_pan.z * cs;
+    float fadeB = 0.35 + 0.65 * clamp(abs(p.y - u_pan.x) / (0.5 * u_size.y), 0.0, 1.0);
+    c = over(vec4(0.32, 0.66, 1.0, 0.7 * fadeB * cov(abs(du - (wR - 62.0 * u_bs)) - 15.0 * u_bs)), c);
+    c = over(vec4(0.95, 0.16, 0.22, 0.75 * fadeB * cov(abs(du - (wR - 26.0 * u_bs)) - 15.0 * u_bs)), c);
+    // the thin light lines along the top, the bottom and the pointed left side
+    float e = min(min(p.y, u_size.y - p.y), u * u_pan.z * cs);
+    c = over(vec4(0.45, 0.65, 1.0, 0.75 * cov(abs(e - 2.0) - 1.0)), c);
+    if (u_mode > 0.5) c = tyresView(p, c);
+    else {
+        c = rule(p, u_ry.y, u, c); c = rule(p, u_ry.z, u, c); c = rule(p, u_ry.w, u, c);
+        c = bar(p, u_ry.x, u_lvl.x, u_rz.x, u_tone.x, c);
+        c = bar(p, u_ry.y, u_lvl.y, u_rz.y, u_tone.y, c);
+        c = bar(p, u_ry.z, u_lvl.z, u_rz.z, u_tone.z, c);
+        c = bar(p, u_ry.w, u_lvl.w, u_rz.w, u_tone.w, c);
+    }
+    gl_FragColor = vec4(c.rgb, c.a * inside);
+}
+`;
+
+const NLINE = MPANEL.slice(0, MPANEL.indexOf('void main() {')).replace(/^\/\/ M Blade's view panel[^\n]*\n(\/\/[^\n]*\n)*/, '// Navi\'s thin lines (see NLINE in shaders.js).\n') + `uniform vec3 u_card;
+uniform vec3 u_ca;
+uniform vec3 u_cb;
+vec4 lrow(vec2 p, float y, float v, float rz, float t, vec4 c) {
+    float dy = p.y - y;
+    if (y < 0.0 || abs(dy) > 14.0) return c;
+    float x0 = u_bx.x, x1 = u_bx.y, L = x1 - x0, f = (p.x - x0) / L;
+    float inX = cov(max(x0 - p.x, p.x - x1)), on = step(0.002, v), xv = x0 + clamp(v, 0.0, 1.0) * L;
+    vec3 red = vec3(1.0, 0.25, 0.3), col = tone(t);
+    vec4 top = vec4(0.0);
+    if (u_seg < 6.0) {
+        float n = max(u_seg, 1.0), sw = L / n, sx = mod(p.x - x0, sw), fs = (floor((p.x - x0) / sw) + 0.5) / n;
+        float inSeg = inX * cov(max(5.0 - sx, sx - (sw - 5.0)));
+        float lit = on * step(fs, v + 0.5 / n - 0.001);
+        top = over(top, vec4(col, lit * inSeg * cov(abs(dy) - 2.2)));
+        top = over(top, vec4(col, 0.3 * lit * inSeg * clamp(1.0 - abs(dy) / 9.0, 0.0, 1.0)));
+        top = over(top, vec4(u_cb, 0.5 * inSeg * cov(abs(dy) - 0.7)));
+        return over(top, c);
+    }
+    // the ring and its dot at the level
+    float r = length(vec2(p.x - xv, dy));
+    top = over(top, vec4(1.0, 1.0, 1.0, on * cov(abs(r - 6.5) - 0.9)));
+    top = over(top, vec4(col, on * cov(r - 3.0)));
+    top = over(top, vec4(u_ca, 0.9 * on * cov(r - 6.5)));
+    // the level, its glow, the hairline with its red end, a small mark at each end
+    top = over(top, vec4(col, on * cov(max(x0 - p.x, p.x - xv)) * cov(abs(dy) - 1.7)));
+    top = over(top, vec4(col, 0.28 * on * cov(max(x0 - p.x, p.x - xv)) * clamp(1.0 - abs(dy) / 9.0, 0.0, 1.0)));
+    top = over(top, vec4(f >= rz ? red : u_cb, (f >= rz ? 0.9 : 0.55) * inX * cov(abs(dy) - 0.7)));
+    top = over(top, vec4(u_cb, 0.7 * cov(min(abs(p.x - x0), abs(p.x - x1)) - 0.7) * cov(abs(dy) - 5.0)));
+    return over(top, c);
+}
+vec4 lineWheel(vec4 top, vec2 q, vec2 ctr, float sxn, float syn, float wt, float wy, float bw) {
+    vec2 wc = vec2(sxn * (bw + 6.0), syn * wy);
+    float dw = rbox(q - wc, vec2(8.0, 23.0), 4.0);
+    top = over(top, vec4(wheelTone(wt), cov(dw)));
+    top = over(top, vec4(wheelTone(wt), 0.3 * clamp(1.0 - dw / 9.0, 0.0, 1.0)));
+    // the line from the wheel out to its readings, a dot at its end
+    float tx = (sxn < 0.0 ? u_bx.x : u_bx.y) - ctr.x - sxn * 60.0;
+    float lx0 = min(tx, wc.x + sxn * 10.0), lx1 = max(tx, wc.x + sxn * 10.0);
+    top = over(top, vec4(u_cb, 0.7 * cov(abs(q.y - wc.y) - 0.7) * step(lx0, q.x) * step(q.x, lx1)));
+    top = over(top, vec4(u_cb, cov(length(q - vec2(tx, wc.y)) - 2.6)));
+    return top;
+}
+vec4 lineTyres(vec2 p, vec4 c) {
+    vec2 ctr = vec2(0.5 * (u_bx.x + u_bx.y), 0.5 * (u_ry.x + u_ry.y)), q = p - ctr;
+    float wy = 0.5 * (u_ry.y - u_ry.x) - 2.0, bl = wy + 34.0, bw = 40.0;
+    vec4 top = vec4(0.0);
+    // each wheel, its plate and its line lie in their own quarter round the car's middle: the one of this pixel's quarter is drawn
+    float sxn = q.x < 0.0 ? -1.0 : 1.0, syn = q.y < 0.0 ? -1.0 : 1.0;
+    float wt = q.x < 0.0 ? (q.y < 0.0 ? u_wh.x : u_wh.z) : (q.y < 0.0 ? u_wh.y : u_wh.w);
+    top = lineWheel(top, q, ctr, sxn, syn, wt, wy, bw);
+    vec2 b = vec2(q.x * (1.0 + 0.2 * clamp((-q.y - 0.25 * bl) / (0.75 * bl), 0.0, 1.0)), q.y);
+    float db = rbox(b, vec2(bw, bl), 22.0);
+    top = over(top, vec4(1.0, 1.0, 1.0, 0.95 * cov(abs(db) - 0.9)));
+    top = over(top, vec4(u_cb, 0.8 * cov(abs(rbox(b - vec2(0.0, -0.36 * bl), vec2(bw - 10.0, 0.13 * bl), 6.0)) - 0.7)));
+    top = over(top, vec4(u_cb, 0.8 * cov(abs(rbox(b - vec2(0.0, 0.52 * bl), vec2(bw - 12.0, 0.09 * bl), 5.0)) - 0.7)));
+    top = over(top, vec4(u_ca, 0.6 * cov(db)));
+    return over(top, c);
+}
+void main() {
+    vec2 p = v_uv * u_size;
+    vec4 c = vec4(0.0);
+    // the stepped line along the bottom: flat, up at 45 degrees, flat again; it fades at both ends
+    float yb = u_size.y - 3.0, sx0 = u_card.x, sh = u_card.y;
+    float yl = p.x < sx0 ? yb : p.x < sx0 + sh ? yb - (p.x - sx0) : yb - sh;
+    float thick = (p.x >= sx0 && p.x < sx0 + sh) ? 1.0 : 0.7;
+    float fade = clamp(p.x / 40.0, 0.0, 1.0) * clamp((u_size.x - p.x) / 70.0, 0.0, 1.0);
+    c = over(vec4(1.0, 1.0, 1.0, 0.85 * fade * cov(abs(p.y - yl) - thick) * step(0.5, sh)), c);
+    if (u_mode > 0.5) c = lineTyres(p, c);
+    else {
+        c = lrow(p, u_ry.x, u_lvl.x, u_rz.x, u_tone.x, c);
+        c = lrow(p, u_ry.y, u_lvl.y, u_rz.y, u_tone.y, c);
+        c = lrow(p, u_ry.z, u_lvl.z, u_rz.z, u_tone.z, c);
+        c = lrow(p, u_ry.w, u_lvl.w, u_rz.w, u_tone.w, c);
+    }
+    gl_FragColor = c;
+}
+`;
+
+const SHIFTPILLS = `precision mediump float;
+varying vec2 v_uv;
+uniform vec2 u_size;
+uniform float u_n;
+uniform float u_lit;
+uniform float u_flash;
+uniform float u_cw;
+uniform float u_gap;
+uniform float u_skew;
+uniform float u_lean;
+uniform vec3 u_color;
+uniform vec3 u_red;
+uniform float u_off;
+
+void main() {
+    float W = u_size.x, H = u_size.y;
+    vec2 p = vec2(v_uv.x * W, v_uv.y * H);
+    float m = 2.0 * u_n + 1.0;
+    float pitch = W / m;
+    float k = floor(p.x / pitch);
+    float cx = (k + 0.5) * pitch;
+    float hw = (pitch - u_gap) * 0.5 - 4.0, hh = H * 0.3, r = 3.0;
+    vec2 pp = p - vec2(cx, H * 0.5);
+    pp.x += pp.y * 0.6;                                    // slanted, as on the picture
+    vec2 q = abs(pp) - vec2(hw - r, hh - r);
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    float side = min(k, m - 1.0 - k);                     // 0 at the outer ends, u_n in the middle
+    bool every = u_flash > 0.5;
+    bool on = every || side < u_lit - 0.5;
+    float t = k / (m - 1.0);
+    vec3 col = mix(vec3(0.15, 0.42, 1.0), vec3(0.94, 0.96, 1.0), smoothstep(0.0, 0.42, t));      // blue, white, red
+    col = mix(col, vec3(1.0, 0.16, 0.2), smoothstep(0.58, 1.0, t));
+    if (every) col = u_red;
+    float core = clamp(0.5 - d, 0.0, 1.0);
+    float glow = on ? 0.5 * exp(-max(d, 0.0) / 4.0) : 0.0;
+    float a = max(core * (on ? 1.0 : u_off * 1.6), glow * (1.0 - core));
+    gl_FragColor = vec4(col * (on ? 1.0 : 0.6), a);
+}
+`;
+
+
+module.exports = { evo: EVO, evobars: EVOBARS, evbars: EVBARS, nline: NLINE, shiftpills: SHIFTPILLS, mpanel: MPANEL, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT };

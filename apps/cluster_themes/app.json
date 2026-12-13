@@ -1,8 +1,8 @@
 {
   "id": "cluster_themes",
   "title": "Cluster Themes",
-  "description": "Redraws the instrument cluster with ID8 Sport, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.20.8",
+  "description": "Redraws the instrument cluster with ID8 Sport, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon, Shak (EVO)",
+  "version": "0.21.0",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -39,7 +39,9 @@
     "shift_cue.js",
     "smart_temps.js",
     "hud_holiday.js",
-    "garland.js"
+    "garland.js",
+    "emblems.js",
+    "shift_light.js"
   ],
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -245,6 +247,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -363,6 +369,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -475,6 +485,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -587,6 +601,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -703,6 +721,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -819,6 +841,10 @@
         [
           "viaggio",
           "Viaggio"
+        ],
+        [
+          "shak",
+          "Shak"
         ]
       ]
     },
@@ -2191,6 +2217,122 @@
           "Horsepower & torque"
         ]
       ]
+    },
+    {
+      "key": "speedZone",
+      "label": "Speed zone (km/h, 0 = off)",
+      "type": "number",
+      "default": 130
+    },
+    {
+      "key": "accentByMode",
+      "label": "Accent colour follows drive mode",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "sportPower",
+      "label": "Hybrid rev counter (battery power)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "reserveKm",
+      "label": "Reserve: fuel range in red below (km)",
+      "type": "number",
+      "default": 90
+    },
+    {
+      "key": "reservePct",
+      "label": "Reserve: battery in red below (%)",
+      "type": "number",
+      "default": 10
+    },
+    {
+      "key": "viewSel",
+      "label": "Right-panel view",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "none",
+          "None"
+        ],
+        [
+          "gauges",
+          "Gauges"
+        ],
+        [
+          "conso",
+          "Consumption"
+        ],
+        [
+          "electric",
+          "Electric"
+        ],
+        [
+          "tyres",
+          "Tyres"
+        ],
+        [
+          "drive",
+          "Driving"
+        ]
+      ]
+    },
+    {
+      "key": "stockShiftLight",
+      "label": "Stock shift light",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "danger",
+      "label": "Danger-zone alert",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "dangerAhead",
+      "label": "Danger ahead",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "dangerInside",
+      "label": "Inside danger zone",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "dangerLimit",
+      "label": "Danger with limit",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "dangerNoLimit",
+      "label": "Danger without limit",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "driveSport",
+      "label": "Sport drive mode",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "shiftLightRed",
+      "label": "Shift light red from (rpm)",
+      "type": "number",
+      "default": 4500
+    },
+    {
+      "key": "shiftLightFlash",
+      "label": "Shift light flashes from (rpm)",
+      "type": "number",
+      "default": 5500
     }
   ],
   "config": {

@@ -257,6 +257,8 @@ const visible = require('./visible');
 const sun = require('./sun');
 const textRaster = require('./hud_text');
 const { paintIcon } = require('./icons');
+const { paintEmblem } = require('./emblems');
+const { shiftLightState } = require('./shift_light');
 const { paintCarTop, paintCarXray, paintHexaPanel } = require('./car_top');
 const shaders = require('./shaders');
 const calibration = require('./calibration');
@@ -310,7 +312,12 @@ const TUNE_STALE_MS = 6000, TUNE_RAIL_MAX = 35;   // legacy Vetro tokens; the up
 
 const BOOST_SCALE = { factor: 0.01, offset: 0, invalid: 255 }; // see header comment
 // the widget types drawn as pixels (image layers, packed into sheets unless "own": true); the rest are shaders
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true };
+
+const ZONE_RGB = [[0.97, 0.98, 1.0], [1.0, 0.68, 0.1], [1.0, 0.18, 0.24]];
+const PEAK_HOLD_MS = 1500, PEAK_FALL = 0.001, ZONE_EASE_MS = 140;
+const HY_BLUE = [77, 191, 255, 255], HY_GREEN = [51, 217, 128, 255];
+const SPEED_SCALE_SHAK = { us: [0, 20, 40, 60, 80, 100, 120, 160, 200], metric: [0, 30, 60, 90, 120, 150, 180, 250, 320] };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true, emblem: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -1981,6 +1988,51 @@ class HudApp {
     /** Where the red and orange marks start on a rev scale that ends at `max` rpm, as fractions 0..1: red from the
      *  redline, but always covering at least the last 500 rpm (the M40i's scale ends right at its 7000 redline),
      *  orange over the 700 rpm before the red. */
+
+    _barRawShak(name) { const v = this._raw(name); return v; }
+    _easeShak(key, target, now) {
+        const e = this.zoneEase || (this.zoneEase = {}), st = e[key] || (e[key] = { v: target, t: now });
+        const k = 1 - Math.exp(-Math.min(500, Math.max(0, now - st.t)) / ZONE_EASE_MS);
+        st.t = now; st.v += (target - st.v) * k;
+        if (Math.abs(target - st.v) < 0.02) st.v = target;
+        return st.v;
+    }
+    _peakRevShak(x, v, now, off) {
+        if (off) { x.pk = null; return 0; }
+        const p = x.pk || (x.pk = { v, at: now, t: now });
+        if (v >= p.v) { p.v = v; p.at = now; } else if (now - p.at > PEAK_HOLD_MS) p.v = Math.max(v, p.v - (now - p.t) * PEAK_FALL);
+        p.t = now;
+        return p.v > v + 0.03 ? Math.round(p.v * 200) / 200 : 0;
+    }
+    _zoneRevShak(max) {
+        const rpm = this._raw('rpm'); if (!isNum(rpm) || !(max > 0)) return 0;
+        const [red, orange] = this._redMarks(max), f = rpm / max;
+        return f >= red ? 2 : f >= orange ? 1 : 0;
+    }
+    _zoneSpeedShak() {
+        const lim = this.ctx.settings.item('speedZone') ? this.setting('speedZone') : 0, v = this._raw('speed');
+        if (!isNum(lim) || !(lim > 0) || !isNum(v)) return 0;
+        return v >= lim ? 2 : v >= lim * 0.85 ? 1 : 0;
+    }
+    _zoneRgbShak(z) {
+        const i = Math.min(1, Math.max(0, Math.floor(z))), f = Math.min(1, Math.max(0, z - i)), a = ZONE_RGB[i], b = ZONE_RGB[i + 1];
+        return a.map((v, n) => v + (b[n] - v) * f);
+    }
+    _hybridTachShak(w, rpm) {
+        const flow = w.hybridTach === true;
+        if (!flow) return { ev: false, engineOff: false, chg: 0, kw: null };
+        const kwRaw = this._raw('evPower'), rpmV = isNum(rpm) ? rpm : null;
+        const engineOff = !isNum(rpmV) || rpmV < 400;
+        const ev = engineOff && isNum(kwRaw) && kwRaw > 0;
+        const chg = engineOff && isNum(this._raw('evRecup')) && this._raw('evRecup') > 0 ? Math.abs(this._raw('evRecup')) : 0;
+        return { ev, engineOff, chg, kw: isNum(kwRaw) ? kwRaw : null };
+    }
+    _lowNowShak(kind) {
+        const set = this.ctx.settings;
+        if (kind === 'fuel') { const lim = set.item('reserveKm') ? this.setting('reserveKm') : 0, r = this._raw('range'); return isNum(lim) && lim > 0 && isNum(r) && r <= lim; }
+        if (kind === 'battery') { const lim = set.item('reservePct') ? this.setting('reservePct') : 0, v = this._raw('hvSoc'); return isNum(lim) && lim > 0 && isNum(v) && v <= lim; }
+        return false;
+    }
     _redMarks(max) {
         const redFrom = Math.min(this.setting('redline'), max - 500) / max;
         return [redFrom, redFrom - 700 / max];
@@ -2032,6 +2084,20 @@ class HudApp {
             return scrollText(this.media.lyric, maxChars > 0 ? maxChars : 16, this.media.lyricSinceMs);
         }
         switch (tok) {
+            case 'bcCons': case 'bcElec': case 'evPower': case 'evRecup': return fix(this._raw(tok), 1);
+            case 'bcSpeed0': { const v = this._raw('bcSpeed'); return fix(isNum(v) && us ? v * 0.621371 : v, 0); }
+            case 'bcKm': { const v = this._raw('bcKm'); return isNum(v) ? String(Math.round(us ? v * 0.621371 : v)) : '--'; }
+            case 'bcTime': { const v = this._raw('bcMin'); return !isNum(v) ? '--' : v < 60 ? v + ' min' : Math.floor(v / 60) + ' h ' + pad2(v % 60); }
+            case 'boostPos': { const v = this._raw('boost'), p = isNum(v) ? Math.max(0, v) : v; return usP ? fix(isNum(p) ? p * 14.5038 : p, 1) : fix(p, 2); }
+            case 'tachUnit': return this.hybridEv ? 'kW x 10' : (this.config.lang === 'fr' ? 'tr/min x 1000' : '1/min x 1000');
+            case 'chargeNote': return this.hybridCharge ? 'CHARGE' : '';
+            case 'rangeTotal': { const r = this._raw('range'), e = this._raw('hvSoc'); return fix(isNum(r) ? r + (isNum(e) ? e * 0.5 : 0) : (isNum(e) ? e * 0.5 : 0), 0); }
+            case 'ampmLc': return this._token('ampm').toLowerCase();
+            case 'evShare': { const v = this._raw('evShare'); return isNum(v) ? String(v) : ''; }
+            case 'evShareUnit': return isNum(this._raw('evShare')) ? '%' : '';
+            case 'launch': case 'launchUnit': case 'launchReady': case 'modeName': return '';
+            case 'dangerDist': case 'dangerUnit': case 'dangerLimit': return '';
+            case 'limit': case 'nextLimit': return '';
             case 'u:pressure': return usP ? 'psi' : 'bar';
             case 'intake': { const v = this._raw('intake'); return fix(isNum(v) ? (usT ? v * 9 / 5 + 32 : v) : v, 0); }
             case 'oilP': { const v = this._raw('oilP'); return usP ? fix(isNum(v) ? v * 14.5038 : v, 0) : fix(v, 1); }
@@ -2497,7 +2563,7 @@ class HudApp {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
             if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
-            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : shaders[w.type] }, base));
+            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : (w.type === 'shiftlight' && w.style === 'pills' ? shaders.shiftpills : shaders[w.type]) }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
         }
@@ -2524,6 +2590,59 @@ class HudApp {
         else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'hexaPanel') this._blit(x, null, paintHexaPanel(w.w, w.h, w.pts.map((p) => [p[0] - w.x, p[1] - w.y])));
         else if (w.type === 'icon') this._blit(x, null, paintIcon(w.icon, w.w, w.h, color(t, w.color || 'fg')));
+        if (w.type === 'evo') {
+            const path = (P, f) => [[P[0], P[1], P[2], P[3] * Math.PI / 180], [P[4], P[5], f, P[6] || 1]];
+            const rp = path(w.revPath, 1), sp = path(w.spdPath, -1), vp = path(w.visor, 1);
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_ra', rp[0]); c.uniform(ref, 'u_rb', rp[1]);
+            c.uniform(ref, 'u_sa', sp[0]); c.uniform(ref, 'u_sb', sp[1]);
+            c.uniform(ref, 'u_va', vp[0]); c.uniform(ref, 'u_vb', vp[1]);
+            c.uniform(ref, 'u_hole', [this._hole(w)[2] > 0 ? 1 : 0]);
+            c.uniform(ref, 'u_hr', w.hole || [0, 0, 0, 0]);
+            c.uniform(ref, 'u_mag', [1.0, 0.18, 0.76]); c.uniform(ref, 'u_peak', [0]);
+            c.uniform(ref, 'u_rev', [0]); c.uniform(ref, 'u_speed', [0]);
+            c.uniform(ref, 'u_zone', [0, 0]); c.uniform(ref, 'u_redFrom', [2]); c.uniform(ref, 'u_szone', [2]); c.uniform(ref, 'u_hy', [0, 0, 0, 0]);
+        } else if (w.type === 'evobars') {
+            c.uniform(ref, 'u_box', [w.x, w.y, w.w, w.h]);
+            c.uniform(ref, 'u_lv', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_bF', w.barF); c.uniform(ref, 'u_bB', w.barB); c.uniform(ref, 'u_bO', w.barO); c.uniform(ref, 'u_bC', w.barC);
+            c.uniform(ref, 'u_bP', w.barP || [0, 0, 0]); c.uniform(ref, 'u_bR', w.barR || [0, 0, 0]); c.uniform(ref, 'u_lv2', [0, 0]);
+        } else if (w.type === 'evbars') {
+            const R = (w.rows || []).slice(0, 4), at = (f, d) => [0, 1, 2, 3].map((i) => (R[i] ? f(R[i]) : d));
+            c.uniform(ref, 'u_box', [w.x, w.y, w.w, w.h]);
+            c.uniform(ref, 'u_bx', w.bar);
+            c.uniform(ref, 'u_ry', at((r) => r.y, 0));
+            c.uniform(ref, 'u_lo', at((r) => (r.low ? 1 : 0), 0));
+            c.uniform(ref, 'u_pitch', [isNum(w.pitch) ? w.pitch : 28]);
+            c.uniform(ref, 'u_lv', [0, 0, 0, 0]);
+        } else if (w.type === 'nline') {
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_card', w.card || [0, 0, 0]);
+            c.uniform(ref, 'u_ca', w.glass || [0.0, 0.0, 0.0]);
+            c.uniform(ref, 'u_cb', w.edge || [1.0, 0.45, 0.86]);
+            c.uniform(ref, 'u_bx', w.bar || [w.x, w.x + w.w]);
+            c.uniform(ref, 'u_ry', [0, 0, 0, 0]); c.uniform(ref, 'u_lvl', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_rz', [0, 0, 0, 0]); c.uniform(ref, 'u_tone', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_seg', [isNum(w.seg) ? w.seg : 24]); c.uniform(ref, 'u_mode', [w.mode === 'tyres' ? 1 : 0]);
+            c.uniform(ref, 'u_wh', [1, 1, 1, 1]);
+        } else if (w.type === 'shiftlight') {
+            const h = w.h;
+            c.uniform(ref, 'u_size', [w.w, h]);
+            c.uniform(ref, 'u_n', [w.segments || 5]);
+            c.uniform(ref, 'u_cw', [isNum(w.center) ? w.center : Math.round(h * 1.4)]);
+            c.uniform(ref, 'u_gap', [isNum(w.gap) ? w.gap : 7]);
+            c.uniform(ref, 'u_skew', [isNum(w.skew) ? w.skew : Math.round(h * 0.4)]);
+            c.uniform(ref, 'u_lean', [w.lean === 'out' ? -1 : 1]);
+            c.uniform(ref, 'u_color', rgb(LIGHTS.orange));
+            c.uniform(ref, 'u_red', rgb(LIGHTS.red));
+            c.uniform(ref, 'u_off', [w.off === undefined ? 0.14 : w.off]);
+            c.uniform(ref, 'u_lit', [0]); c.uniform(ref, 'u_flash', [0]);
+        }
+        else if (w.type === 'emblem') {
+            const name = w.name ? String(w.name) : String(this.setting(w.setting || 'emblem') || 'off');
+            const mask = name === 'off' || (this.setting('mapUp') === true && !w.keepWithMap) || !/^[a-z0-9_]+$/i.test(name) ? null : hudData.json('emblems/' + name + '.json');
+            this._blit(x, null, paintEmblem(mask, w.w, w.h, w.stops));
+        }
         else if (w.type === 'sdash') {
             c.uniform(ref, 'u_size', [w.w, w.h]);
             c.uniform(ref, 'u_geo', w.geo);
@@ -3369,6 +3488,14 @@ class HudApp {
     _bcPress(held, field) {
         const say = (m) => this.log.info('BC press (' + held + ' ms, ' + field + '): ' + m);
         if (this.setting('bcButton') === false) return say('the BC button is off in the settings');
+        // the Shak/EVO theme has no bcPage widgets: its BC button steps the right-panel view (viewSel) instead
+        if (this.themeName === 'evo' && this.activeLayout && this.activeLayout.widgets.some((w) => /viewSel=/.test(String(w.toggle)))) {
+            const views = ['none', 'gauges', 'conso', 'electric', 'tyres', 'drive'];
+            const cur = this.setting('viewSel'), i = views.indexOf(cur), next = views[(i + 1) % views.length];
+            try { this.ctx.settings.set('viewSel', next); } catch (e) { /* not fatal */ }
+            say('Shak view ' + next);
+            return;
+        }
         const c = this._bcPageCount();
         if (c <= 1) return say('this theme shows no widget pages');
         const k = this.themeName, cur = this._bcPageOf(k), next = (cur + 1) % c;
@@ -3605,6 +3732,63 @@ class HudApp {
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_tileV', vals, { type: 'vec4' });
+                }
+        if (w.type === 'evo') {
+            const us = this.setting('units') === 'us';
+            const sp0 = this._raw('speed'), rpm = this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 500) / 500;
+            const hy = this._hybridTachShak(w, rpm), bar = hy.ev ? 1 : (w.chgOnBar === true && hy.engineOff && hy.chg > 0 ? 2 : 0);
+            const max = w.rpmMax || 7000;
+            const vals = [q(isNum(sp0) ? scaleFrac(us ? sp0 * 0.621371 : sp0, SPEED_SCALE_SHAK[us ? 'us' : 'metric']) : 0),
+                q(bar ? Math.abs(hy.kw) * 100 / max : isNum(rpm) ? rpm / max : 0)];
+            const zone = [this._easeShak(w.id + 's', this._zoneSpeedShak(), now), this._easeShak(w.id + 'r', bar ? 0 : this._zoneRevShak(max), now)];
+            const pk = this._peakRevShak(x, vals[1], now, bar > 0);
+            const mag = [1.0, 0.18, 0.76];
+            const key = vals.join('|') + '|' + bar + '|' + zone.map((z) => Math.round(z * 20)).join(',') + '|' + pk + '|' + mag.join(',');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_peak', [pk]);
+            x.c.uniform(x.ref, 'u_mag', mag);
+            x.c.uniform(x.ref, 'u_speed', [vals[0]]);
+            x.c.uniform(x.ref, 'u_rev', [vals[1]]);
+            x.c.uniform(x.ref, 'u_zone', zone);
+            x.c.uniform(x.ref, 'u_redFrom', [bar ? 2 : this._redMarks(max)[0]]);
+            x.c.uniform(x.ref, 'u_hy', bar === 1 ? [0.3, 0.75, 1.0, 1] : bar === 2 ? [0.2, 0.85, 0.5, 1] : [0, 0, 0, 0]);
+            const zl = this.ctx.settings.item('speedZone') ? this.setting('speedZone') : 0;
+            const zf = isNum(zl) && zl > 0 ? scaleFrac(us ? zl * 0.621371 : zl, SPEED_SCALE_SHAK[us ? 'us' : 'metric']) : 2;
+            if (zf !== x.szone) { x.szone = zf; x.c.uniform(x.ref, 'u_szone', [zf]); }
+        } else if (w.type === 'evobars') {
+            const fuel = this._raw('fuel'), hv = this._raw('hvSoc'), oil = this._raw('oil'), cool = this._raw('coolant');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 200) / 200;
+            const lv = [q(isNum(fuel) ? fuel : 0), q(isNum(hv) ? hv / 100 : 0), q(isNum(oil) ? (oil - 50) / 100 : 0), q(isNum(cool) ? (cool - 40) / 90 : 0)];
+            const eOn = w.barP && (!w.energyWhen || this._toggleOn(w.energyWhen));
+            const pw = this._raw('evPower'), rc = this._raw('evRecup');
+            const lv2 = eOn ? [q(isNum(pw) ? pw / 80 : 0), q(isNum(rc) ? rc / 60 : 0)] : [0, 0];
+            const key = lv.join('|') + '|' + lv2.join('|') + (eOn ? 'e' : '');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_lv', lv);
+            if (w.barP) { x.c.uniform(x.ref, 'u_lv2', lv2); x.c.uniform(x.ref, 'u_bP', eOn ? w.barP : [0, 0, 0]); x.c.uniform(x.ref, 'u_bR', eOn ? w.barR : [0, 0, 0]); }
+        } else if (w.type === 'evbars') {
+            const lv = [0, 1, 2, 3].map((i) => {
+                const r = (w.rows || [])[i], v = r ? this._raw(r.signal) : null;
+                return r && isNum(v) && r.max !== r.min ? Math.round(Math.min(1, Math.max(0, (v - r.min) / (r.max - r.min))) * 200) / 200 : 0;
+            });
+            const key = lv.join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_lv', lv);
+        } else if (w.type === 'shiftlight') {
+            const rpm = this._raw('rpm'), n = w.segments || 5;
+            const rs = this.ctx.settings.item('shiftLightRed'), fs = this.ctx.settings.item('shiftLightFlash');
+            const red = rs ? this.setting('shiftLightRed') : isNum(w.red) ? w.red : this._shift().rpm;
+            const flash = Math.max(red + 100, fs ? this.setting('shiftLightFlash') : isNum(w.flash) ? w.flash : this.setting('redline'));
+            const st = shiftLightState(rpm, { n, from: w.from, red, flash }, now), lit = st.lit, blink = st.flash;
+            const key = lit + '|' + (blink ? 'f' : '');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_lit', [lit]);
+            x.c.uniform(x.ref, 'u_flash', [blink ? 1 : 0]);
         } else if (w.type === 'gmeter') {
             // the car's lateral g is + turning left, longitudinal + speeding up (G-Force's labels). Drawn as G-Force
             // draws it: the dot moves the way the car accelerates, into the turn and up when speeding up (the shader

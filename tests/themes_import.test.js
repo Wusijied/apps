@@ -5,6 +5,7 @@ const fs = require('fs');
 const Module = require('module');
 const path = require('path');
 const shaders = require('../shared/shaders');
+const hud_themes = require('../shared/hud_themes');
 const load = Module._load;
 Module._load = function (request, parent, isMain) {
     if (request === './kit/pack' && parent && parent.filename.endsWith('/shared/hud_data.js')) return { open: () => ({ json: () => ({}) }) };
@@ -167,3 +168,27 @@ assert(shaders.gibase.includes('uniform float u_bc;') && hudSource.includes("c.u
     'Giallo shader and hud.js should agree on the u_bc page uniform');
 assert(!giallo.widgets.some((widget) => /mapUp/.test(String(widget.toggle))),
     'Giallo should not gate its BC widgets on the old mapUp toggle');
+
+// Shak / EVO theme, ported from ShakHybridLab/apps (the neon hexagon race cluster).
+const shak = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'shak.json'), 'utf8'));
+validator._validate(shak, 'shak');
+assert.strictEqual(shak.theme, 'evo', 'Shak should use the evo colour theme');
+assert(shak.widgets.some((widget) => widget.type === 'evo'), 'Shak should have its hexagon/backdrop effect layer');
+assert(shak.widgets.some((widget) => widget.type === 'evobars'), 'Shak should have its bottom bars layer');
+assert(shak.widgets.some((widget) => widget.type === 'evbars'), 'Shak should have its right-panel view bars');
+assert(shak.widgets.some((widget) => widget.type === 'shiftlight' && widget.style === 'pills'), 'Shak shift light should use the pill style');
+assert(shak.widgets.some((widget) => widget.type === 'emblem' && widget.name === 'shak'), 'Shak should draw the SHAK logo emblem');
+assert(fs.existsSync(path.join(hudDir, 'emblems', 'shak.json')), 'Shak logo emblem asset should be packed');
+assert(shaders.evo && shaders.evobars && shaders.evbars && shaders.shiftpills, 'Shak shaders should be exported');
+assert(app.shared.includes('emblems.js') && app.shared.includes('shift_light.js'), 'Shak helper modules should be shared');
+const shakPreview = JSON.parse(fs.readFileSync(path.join(hudDir, 'previews', 'shak.json'), 'utf8'));
+assert(shakPreview.big && shakPreview.small, 'Shak should have both preview sizes');
+assert(hudSource.includes("if (w.type === 'evo') {"), 'hud.js should drive the evo backdrop');
+assert(hudSource.includes("this._hybridTachShak(w, rpm)"), 'hud.js should drive the evo rev band');
+assert(hud_themes.THEMES.evo && hud_themes.THEMES.evo.name === 'Shak', 'evo colour theme should be registered');
+
+// the Shak theme cycles its right-panel view with the BC button (viewSel, not bcPage)
+assert(hudSource.includes("this.themeName === 'evo'") && hudSource.includes("this.ctx.settings.set('viewSel', next)"),
+    'BC button should cycle the Shak theme right-panel view');
+assert(app.settings.some((x) => x.key === 'viewSel' && x.options.some((o) => o[0] === 'gauges')),
+    'viewSel setting should offer the gauges view');

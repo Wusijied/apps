@@ -16,6 +16,16 @@
  * (redline - 1500), or a fraction of the bar (M climbs light blue -> blue at 50%).
  */
 const THEMES = {
+    evo: {
+        name: 'Shak',
+        fg: [246, 247, 252, 255], dim: [178, 182, 198, 255], track: [60, 62, 72, 255], arc: [255, 46, 194, 255],
+        glow: 0, stripe: false,
+        bar: { low: [80, 150, 255], mid: [246, 247, 252], high: [255, 42, 42], midAt: 'shift' },
+        rev: { from: [80, 150, 255], to: [255, 90, 190] },
+        bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [255, 46, 194, 255], head: [226, 228, 232, 255],
+        ink: [12, 12, 14, 255], accent: [255, 60, 200, 255], well: [0, 0, 0, 255],
+        faint: [120, 124, 140, 255],
+    },
     classic: {
         name: 'Classic',
         fg: [243, 246, 250, 255], dim: [200, 208, 220, 255], track: [243, 246, 250, 96], arc: [243, 246, 250, 255],
@@ -399,7 +409,7 @@ Object.keys(THEMES).forEach((k) => { THEMES[k].hot = [255, 42, 42, 255]; });
 
 // Redline layout (after cauliflowermossgrape's Redline app): rev bar segments ramp rev.from -> rev.to up to
 // the shift point; the shift lights run green -> yellow -> red in every theme; grade badges by verdict.
-const LIGHTS = { green: [47, 210, 122], yellow: [255, 194, 26], red: [255, 42, 42], blue: [40, 110, 255] };
+const LIGHTS = { green: [47, 210, 122], yellow: [255, 194, 26], red: [255, 42, 42], blue: [40, 110, 255], orange: [255, 140, 18] };
 const VERDICT = {
     'SPOT ON': [47, 210, 122, 255], EARLY: [255, 194, 26, 255], LATE: [255, 138, 26, 255],
     LIMITER: [255, 42, 42, 255], 'COLD REV': [61, 139, 255, 255], COLD: [61, 139, 255, 255],
