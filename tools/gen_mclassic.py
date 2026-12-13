@@ -66,8 +66,18 @@ def add(d):
     return d
 
 
+# A baked font draws its glyphs FROM THE TOP of the widget box and clips anything past boxH
+# (shared/hud_text.js mask(): `if dy < 0 || dy >= boxH) continue`). So the box height must be at
+# least the font's cellHeight or the glyph's feet are cut off — that is why the car showed the
+# l/100km, km/h, 10 / 20 / 50 / 100 and the tyre labels truncated. Keep every text box tall
+# enough; `cy` stays the glyphs' top-to-bottom centre, the box grows symmetrically about it.
+CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_tiny": 32,
+         "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
+
+
 def text(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
-    return add(dict(type="text", x=round(cx - tw / 2), y=round(cy - th / 2), w=tw, h=th,
+    h = max(th, CELLH.get(font, 0) + 2)   # never clip the font's descenders / digits
+    return add(dict(type="text", x=round(cx - tw / 2), y=round(cy - h / 2), w=tw, h=h,
                     text=t, font=font, color=color, align=align, conn=conn, **kw))
 
 
@@ -111,13 +121,13 @@ text(1760 + 30, 563, 60, 24, "\u00b0C", "m_label", "dim", "left", conn=1)
 # ---- the left wing: TYRES over the top-down car, each pressure beside its wheel (SLJ, Jost in the
 #      source) with its temperature under it (M_WR wr0..wr3). The source writes "TYRES . BAR"; the
 #      M label font here has no middle dot, so a slash stands in. ----
-text(318.8, 258, 170, 18, "TYRES / BAR", "m_label", "dim", "center", conn=1)
-for t, cx, cy in [("{{tyreP:FL}}", 194, 316), ("{{tyreP:FR}}", 441, 316),
-                  ("{{tyreP:RL}}", 194, 403), ("{{tyreP:RR}}", 441, 403)]:
-    text(cx, cy, 90, 28, t, "m_tiny", "fg", "right" if cx < 300 else "left", conn=1)
-for t, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 343), ("{{tyreT:FR}}\u00b0C", 439, 343),
-                  ("{{tyreT:RL}}\u00b0C", 205, 430), ("{{tyreT:RR}}\u00b0C", 439, 430)]:
-    text(cx, cy, 66, 22, t, "m_tiny", "dim", "right" if cx < 300 else "left", conn=1)
+text(318.8, 258, 170, 23, "TYRES / BAR", "m_label", "dim", "center", conn=1)
+for t, cx, cy in [("{{tyreP:FL}}", 194, 312), ("{{tyreP:FR}}", 441, 312),
+                  ("{{tyreP:RL}}", 194, 399), ("{{tyreP:RR}}", 441, 399)]:
+    text(cx, cy, 90, 34, t, "m_tiny", "fg", "right" if cx < 300 else "left", conn=1)
+for t, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 350), ("{{tyreT:FR}}\u00b0C", 439, 350),
+                  ("{{tyreT:RL}}\u00b0C", 205, 437), ("{{tyreT:RR}}\u00b0C", 439, 437)]:
+    text(cx, cy, 72, 34, t, "m_tiny", "dim", "right" if cx < 300 else "left", conn=1)
 
 # ---- the right wing's iDrive BC widget (the BC button turns it), rebuilt from the owner's real-car
 #      photos in the same three-page style as ID8 Sport: page 0 now playing, page 1 average, page 2 trip.
@@ -132,19 +142,21 @@ P0 = "bcPage:mclassic:0"; P1 = "bcPage:mclassic:1"; P2 = "bcPage:mclassic:2"
 # page 0 — NOW PLAYING: a clean centred stack with no rules at all — the caption, the song in bright
 #      fg a little above the middle, and the artist dim just under it.
 text(1590, 258, 174, 16, "NOW PLAYING", "m_label", "fg", "left", conn=1, showWhen=P0)
-text(1612, 330, 218, 38, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0)
-text(1612, 386, 218, 28, "{{mediaArtist}}", "m_badge", "dim", "center", conn=1, showWhen=P0)
+text(1612, 330, 218, 38, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2)
+text(1612, 386, 218, 28, "{{mediaArtist}}", "m_badge", "dim", "center", conn=1, showWhen=P0, offsetY=2)
 
-# page 1 — AVERAGE: l/100km label and value over the heading rule, its 0 / 10 / 20 ticks under it;
-#      km/h label and live {{avgSpeed}} over the second rule, its 0 / 50 / 100 ticks under that.
-text(1560, 258, 120, 16, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-text(1690, 258, 62, 20, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
+# page 1 — AVERAGE: l/100km label and value over the heading rule (y 272), its 0 / 10 / 20 ticks
+#      under it; km/h label and live {{avgSpeed}} over the second rule (y 386), its 0 / 50 / 100
+#      ticks under that. Every box is tall enough for its font (see CELLH), and the rows are spaced
+#      so the glyphs — drawn from each box's top — clear the rules and the page dots (y 442).
+text(1560, 252, 120, 34, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+text(1690, 252, 62, 32, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
 for lab, cx in [("0", 1517), ("10", 1612), ("20", 1707)]:
-    text(cx, 310, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
-text(1560, 360, 120, 16, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-text(1690, 360, 62, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+    text(cx, 299, max(44, len(lab) * 32), 32, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+text(1560, 366, 120, 34, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
+text(1696, 366, 96, 32, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
 for lab, cx in [("0", 1517), ("50", 1612), ("100", 1707)]:
-    text(cx, 414, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+    text(cx, 413, max(44, len(lab) * 32), 32, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
 
 # page 2 — TRIP: caption over the heading rule, TIME and this drive's real elapsed time below it.
 text(1590, 258, 174, 16, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
@@ -158,11 +170,11 @@ text(1612, 330, 218, 42, "{{tripTime}}", "m_val", "fg", "right", conn=1, showWhe
 add(dict(type="fill", x=0, y=652, w=1380, h=68, color="bg", z=0, stripRow="l"))
 add(dict(type="fill", x=1460, y=652, w=460, h=68, color="bg", z=0, stripRow="r"))
 add(dict(type="text", x=144, y=668, w=124, h=36, text="{{time}}", font="m_mid", color="fg", align="right", z=3, stripRow="l"))
-add(dict(type="text", x=274, y=672, w=40, h=28, text="{{ampmLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
+add(dict(type="text", x=274, y=670, w=40, h=34, text="{{ampmLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
 add(dict(type="text", x=874, y=668, w=116, h=36, text="{{range}}", font="m_mid", color="fg", align="right", z=3, stripRow="l"))
-add(dict(type="text", x=996, y=672, w=40, h=28, text="{{u:distLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
+add(dict(type="text", x=996, y=670, w=40, h=34, text="{{u:distLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
 add(dict(type="text", x=1676, y=668, w=90, h=36, text="{{ambient}}", font="m_mid", color="fg", align="right", z=3, stripRow="r"))
-add(dict(type="text", x=1770, y=672, w=30, h=28, text="{{u:temp}}", font="m_tiny", color="dim", align="left", z=3, stripRow="r"))
+add(dict(type="text", x=1770, y=670, w=30, h=34, text="{{u:temp}}", font="m_tiny", color="dim", align="left", z=3, stripRow="r"))
 
 doc = {
     "schemaVersion": 2,

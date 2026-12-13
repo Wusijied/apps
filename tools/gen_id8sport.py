@@ -49,8 +49,17 @@ def add(d):
     w.append(d)
     return d
 
+# A baked font draws glyphs FROM THE TOP of the box and drops rows past boxH (hud_text.js mask()),
+# so a box shorter than the font's cell height clips the glyphs' feet — that is why the car showed
+# the "RPM X 1000", the gauge labels, the BC labels and the scale digits only half-height. Keep every
+# text box at least its font's cell height + 2; `cy` stays the visual centre, the box grows around it.
+CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_tiny": 32,
+         "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
+
+
 def text(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
-    return add(dict(type="text", x=round(cx - tw / 2), y=round(cy - th / 2), w=tw, h=th,
+    h = max(th, CELLH.get(font, 0) + 2)
+    return add(dict(type="text", x=round(cx - tw / 2), y=round(cy - h / 2), w=tw, h=h,
                     text=t, font=font, color=color, align=align, conn=conn, **kw))
 
 def slm(x, cy, tw, th, t, font, color="fg", align="left", conn=0, **kw):
@@ -123,18 +132,19 @@ for word, numtok, foot in (("POWER - HP", "{{power}}", 318), ("TORQUE - NM", "{{
 
 # ---- the iDrive underline widget on the plate's left part (BC button turns it), after the owner's
 #      real-car photos. Each page: a small left-aligned label sitting just above a fine rule that hooks
-#      up at its right end (the rule is drawn by the effect shader at y 250 / 358 / 372), with the value
-#      or scale below it. Widget box x 190..470 (axis 330). Three page dots: shader x 330, y 500, u_st.w.
+#      up at its right end (the rule is drawn by the effect shader at y 250 / 358, average and trip only),
+#      with the value or scale below it. The now-playing page has no rules. Widget box x 190..470 (axis 330).
+#      Three page dots: shader x 330, y 500, u_st.w.
 WC_X = 330.0                     # = IS.car[0], the widget's upright axis
 WX0, WX1 = 190, 470
 P0, P1, P2 = "bcPage:id8sport:0", "bcPage:id8sport:1", "bcPage:id8sport:2"
 
-# page 0 — NOW PLAYING: the caption over the rule; the song title as the big value below it; a second
-#      rule with hanging ticks (the progress), then the artist under it. Song / artist can hold
-#      upper + lower case and CJK, so m_badge (U/L/digits) with hud_text's cjk fallback.
+# page 0 — NOW PLAYING: a clean stack with no rules — the caption, the song title as the big value,
+#      then the artist under it. Song / artist can hold upper + lower case and CJK, so m_badge
+#      (U/L/digits) with hud_text's cjk fallback.
 slm(WX0, 232, 280, 15, "NOW PLAYING", "m_label", "fg", "left", conn=1, showWhen=P0)
-slj(WC_X, 303, 280, 34, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0)
-slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0)
+slj(WC_X, 303, 280, 34, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2)
+slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, showWhen=P0, offsetY=2)
 
 # page 1 — AVERAGE: two scale bars, each a label over a hooked rule and three evenly spaced ticks
 #      below it. The source data has average speed but no average consumption, so the l/100km value
@@ -143,11 +153,11 @@ slm(WX0, 400, 280, 26, "{{mediaArtist}}", "m_badge", "dim", "left", conn=1, show
 slm(WX0, 232, 200, 15, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
 slj(WX1 - 90, 232, 90, 20, "--", "m_num", "fg", "right", conn=1, showWhen=P1)
 for lab, cx in (("0", WX0 + 14), ("10", WC_X), ("20", WX1 - 14)):
-    slj(cx, 288, 40, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+    slj(cx, 288, max(40, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
 slm(WX0, 340, 200, 15, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-slj(WX1 - 90, 340, 90, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+slj(WX1 - 96, 340, 96, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
 for lab, cx in (("0", WX0 + 14), ("50", WC_X), ("100", WX1 - 14)):
-    slj(cx, 396, 44, 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+    slj(cx, 396, max(44, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
 
 # page 2 — TRIP: the caption over the rule; TIME and this drive's real elapsed time below it.
 slm(WX0, 232, 280, 15, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
@@ -162,11 +172,11 @@ slj(WC_X, 302, 190, 42, "{{tripTime}}", "m_val", "fg", "right", conn=1, showWhen
 add(dict(type="fill", x=0, y=652, w=1380, h=68, color="bg", z=0, stripRow="l"))
 add(dict(type="fill", x=1460, y=652, w=460, h=68, color="bg", z=0, stripRow="r"))
 add(dict(type="text", x=144, y=668, w=124, h=36, text="{{time}}", font="m_mid", color="fg", align="right", z=3, stripRow="l"))
-add(dict(type="text", x=274, y=672, w=40, h=28, text="{{ampmLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
+add(dict(type="text", x=274, y=670, w=40, h=34, text="{{ampmLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
 add(dict(type="text", x=874, y=668, w=116, h=36, text="{{range}}", font="m_mid", color="fg", align="right", z=3, stripRow="l"))
-add(dict(type="text", x=996, y=672, w=40, h=28, text="{{u:distLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
+add(dict(type="text", x=996, y=670, w=40, h=34, text="{{u:distLc}}", font="m_tiny", color="dim", align="left", z=3, stripRow="l"))
 add(dict(type="text", x=1676, y=668, w=90, h=36, text="{{ambient}}", font="m_mid", color="fg", align="right", z=3, stripRow="r"))
-add(dict(type="text", x=1770, y=672, w=30, h=28, text="{{u:temp}}", font="m_tiny", color="dim", align="left", z=3, stripRow="r"))
+add(dict(type="text", x=1770, y=670, w=30, h=34, text="{{u:temp}}", font="m_tiny", color="dim", align="left", z=3, stripRow="r"))
 
 doc = {
     "schemaVersion": 2,
@@ -180,9 +190,9 @@ doc = {
               "shift flash), a leaning drive-mode box, a slanted coolant / fuel "
               "segment gauge pair with their labels, a hairline and the power / torque bars. The gear, the speed, "
               "km/h, the bar's thousands and the gauges' labels are text widgets. The BC button turns the iDrive "
-              "underline widget through three pages as on the owner's real car: now playing, average (l/100km and "
-              "km/h scale bars with hooked rules) and trip (TIME). The fine hooked rules and the page dots are "
-              "drawn by the effect shader. The bottom strip shows the clock, "
+              "underline widget through three pages: now playing (a clean song / artist stack with no rules), "
+              "average (l/100km and km/h scale bars with hooked rules) and trip (TIME). The fine hooked rules and "
+              "the page dots are drawn by the effect shader. The bottom strip shows the clock, "
               "the range and the outside temperature over a dark fill that leaves BMW's gear-letter window clear. "
               "Generated by tools/gen_id8sport.py.",
     "widgets": w,

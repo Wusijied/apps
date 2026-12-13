@@ -4560,10 +4560,9 @@ void main() {
     //      drawn per BC page (u_st.w). The widget axis is x=330; its rules run x 185..475. ----
     vec4 wl = vec4(0.0);
     float pg = u_st.w;
-    // every page: a rule under the heading at y 250
-    wline(wl, p, 185.0, 475.0, 250.0, 0.0);
-    // page 0 (now playing): a rule under the song at y 372, with three hanging ticks (as on the car)
-    if (pg > -0.5 && pg < 0.5) wline(wl, p, 185.0, 475.0, 372.0, 3.0);
+    // average (page 1) and trip (page 2): a rule under the heading at y 250.
+    // The now-playing page (0) is a clean title / song / artist stack, with no rules at all.
+    if (pg > 0.5 && pg < 2.5) wline(wl, p, 185.0, 475.0, 250.0, 0.0);
     // page 1 (average): a second rule under the km/h label at y 358
     if (pg > 0.5 && pg < 1.5) wline(wl, p, 185.0, 475.0, 358.0, 0.0);
     scene = over(finP(wl), scene);

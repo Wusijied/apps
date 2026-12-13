@@ -3314,7 +3314,7 @@ class HudApp {
             // "fit": smaller fonts to fall back on when the text is wider than the box (a readout slot showing a
             // longer value than its default) or has a character the font lacks (Retro's seven-segment digits have no
             // letters, + or °), on the same baseline
-            let font = w.font, offsetY = 0;
+            let font = w.font, offsetY = w.offsetY || 0;
             // "ellipsis": a longer text (a song title) is cut to fit, ending in ...
             if (w.ellipsis && textRaster.measure(s, font, w.spacing) > w.w) {
                 let t = s;
