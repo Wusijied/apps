@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 14 2026
+
+- **Cluster Themes 0.20.4:** Runway's bottom-left segmented bar is now a fuel gauge instead of a coolant-temperature gauge. Its readout slot (`b1`) defaults to the fuel-level sensor, so the bar fills with the tank level and the label / value / unit read `FUEL`, the percentage and `%`. As with every Runway slot it can still be reassigned in the settings.
+
 ## Dec 13 2026
 
 - **Cluster Themes 0.20.3:** add live lyrics to ID8 Sport's now-playing page, using the same interface as the idrive7-cockpit-plus theme. The head unit carries the current lyric line in the media TITLE slot, which advances line by line; CarPlay/BT/USB/Android Auto publish it through `MediaPlayer.currentItemMetadata` (key 3) while `HmiMediaState.playerMetadata`'s TITLE line is the fallback. `app.json` now subscribes to all MediaPlayer instances (`_instances: "*"`) and hud.js discovers and watches each one's `currentItemMetadata` (skipping the CarPlayMedia instance Car already handles). A live line from the active source (matched by artist) overrides HMI's stuck first line; a new line on the same artist/track resets the scroll clock instead of being mistaken for a track change. New `{{mediaLyric:<n>}}` token shows the line, scrolling long ones left/right within an n-character window (CJK-safe); the music page places it under the artist using m_badge (upper+lower case and CJK fallback — m_label is uppercase-only). The diagnostic media logging from 0.20.2 is retained.

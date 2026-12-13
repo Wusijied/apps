@@ -100,7 +100,7 @@ layout = {
     'slots': [
         {'id': 'r1', 'where': 'right, first ring', 'default': 'powerPct'},
         {'id': 'r2', 'where': 'right, second ring', 'default': 'torquePct'},
-        {'id': 'b1', 'where': 'bottom left bar', 'default': 'coolant'},
+        {'id': 'b1', 'where': 'bottom left bar', 'default': 'fuel'},
         {'id': 'b2', 'where': 'bottom right bar', 'default': 'boost'},
         {'id': 'l1', 'where': 'left panel, top left', 'default': 'oil'},
         {'id': 'l2', 'where': 'left panel, top right', 'default': 'intake'},
@@ -111,7 +111,7 @@ layout = {
               'towards the driver like a runway, numbered per thousand, lit from the far end down to the revs and red past '
               'the redline; READY, the gear, the drive mode and the speed between them; two ring gauges on the right (power '
               'and torque out of the box); a G-meter on the left, or four readouts ("runwayLeft"); a top bar with the range '
-              'and what is playing; a bottom row with two segmented bars (coolant and boost), the clock and the outside '
+              'and what is playing; a bottom row with two segmented bars (fuel level and boost), the clock and the outside '
               'temperature. Every ring, bar and left readout is a readout slot. BMW\'s gear letter left uncovered. No map '
               'window. Widget reference: shared/hud.js header.',
     'widgets': W,
