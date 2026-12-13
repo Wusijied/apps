@@ -4,9 +4,10 @@ gen_runway.py - writes the Runway cluster layout (apps/cluster_themes/hud/layout
     python3 tools/gen_runway.py apps/cluster_themes/hud/layouts/runway.json
 
 Runway: two rev bars that lean apart towards the driver like a runway seen from the cockpit, the gear, drive mode and
-speed between them, two ring gauges on the right, a G-meter (or four readouts) on the left, a top bar with the range
-and what is playing, and a bottom row with two segmented bars, the clock and the outside temperature. The bars, rings,
-segmented bars and lines are one shader (shaders.js runway); everything else is text on top.
+speed between them, two ring gauges on the right, a BC-button widget on the left (now playing / trip / average /
+Waze map), a top bar with the range and what is playing, and a bottom row with two segmented bars, the clock and the
+outside temperature. The bars, rings, segmented bars, the four BC page dots and the map window are one shader
+(shaders.js runway); everything else is text on top. The left black frame doubles as the map window on BC page 3.
 """
 import json
 import sys
@@ -36,23 +37,51 @@ LINES = [
     [830, 34, 830, 80],         # its divider
     [545, 644, 1400, 644],      # the bottom row's line, between the two bars
 ]
+# On BC page 3 the shader cuts the whole left black frame open and cluster-render hosts Waze into it. The hole is the
+# bounding box of that frame (x 30..740, y 112..620): the map is hosted into the full rectangle, and the shader trims
+# it to the leaning outer rail of the left bar (rail x = mix(738,584,t)-4, i.e. ~734 at the top to ~580 at the bottom),
+# so the map fills the frame right up to the bar while the opaque bar covers the rest. A smaller hole would leave the
+# cut-open right side empty. holeAim biases the source towards the driver's side and zooms it to fill the tall window.
 W.append({'id': 'runway', 'type': 'runway', 'class': 'content', 'z': 0, 'x': 0, 'y': 0, 'w': 1920, 'h': 660,
-          'bars': list(BAR), 'barY': [BAR_Y[0], BAR_Y[1], MID], 'font': 'w_num2', 'rings': RINGS, 'mtrs': MTRS, 'lines': LINES})
+          'bars': list(BAR), 'barY': [BAR_Y[0], BAR_Y[1], MID], 'font': 'w_num2', 'rings': RINGS, 'mtrs': MTRS, 'lines': LINES,
+          'hole': [30, 112, 710, 508], 'holeWhen': 'bcPage:runway:3', 'holeInset': 0,
+          'holeAim': [0.30, 0.5], 'holeTheme': 'runway'})
 
-# ---- the left panel: a G-meter, or four readouts ------------------------------------------------------------------
-W.append({'id': 'gmeter', 'type': 'gmeter', 'class': 'content', 'z': 2, 'x': 170, 'y': 170, 'w': 330, 'h': 330,
-          'toggle': 'runwayLeft=gmeter'})
-text('g_head', 185, 130, 300, 'w_label', 'G-FORCE', color='dim', toggle='runwayLeft=gmeter', spacing=2)
-text('g_vals', 135, 515, 400, 'w_label', '{{gSide}}     {{gFwd}}', toggle='runwayLeft=gmeter')
-text('g_best', 135, 548, 400, 'w_label', 'BEST {{gBest}} G', color='dim', toggle='runwayLeft=gmeter')
-for i, (cx, cy) in enumerate([(230, 200), (440, 200), (230, 390), (440, 390)]):
-    s = 'l%d' % (i + 1)
-    text('l_head%d' % (i + 1), cx - 100, cy, 200, 'w_label', '{{slotHead:%s}}' % s, color='dim',
-         toggle='runwayLeft=readouts', spacing=2)
-    text('l_val%d' % (i + 1), cx - 100, cy + 40, 200, 'w_mid', '{{slot:%s}}' % s,
-         toggle='runwayLeft=readouts')
-    text('l_unit%d' % (i + 1), cx - 100, cy + 98, 200, 'w_label', '{{slotUnit:%s}}' % s, color='dim',
-         toggle='runwayLeft=readouts')
+# ---- the left panel: the iDrive BC widget (BC button turns it), like the owner's ID8 Sport / M pages ---------------
+#      Four pages: 0 now playing, 1 trip, 2 average (consumption + speed), 3 map. The four page dots and the map
+#      window are drawn by the shader; each page's text carries showWhen so the BC button switches it.
+#      The panel axis is x=330 (the old G-meter centre), usable text x 150..520, rows y 170..560.
+WX0, WX1 = 150, 520
+WC = 330
+P0, P1, P2 = 'bcPage:runway:0', 'bcPage:runway:1', 'bcPage:runway:2'
+
+# page 0 - NOW PLAYING: a clean centred stack. Song / artist / live lyric can hold upper + lower case and CJK, so
+#      w_title / w_label (both cover both cases) with hud_text's CJK fallback; offsetY lifts CJK to the baseline.
+text('bc0_head', WX0, 168, 360, 'w_label', 'NOW PLAYING', color='dim', align='left', spacing=2, showWhen=P0)
+text('bc0_title', WC, 250, 360, 'w_title', '{{mediaTitle}}', align='center', showWhen=P0, offsetY=2)
+text('bc0_artist', WC, 322, 360, 'w_label', '{{mediaArtist}}', color='dim', align='center', showWhen=P0, offsetY=2)
+text('bc0_lyric', WC, 408, 360, 'w_label', '{{mediaLyric:12}}', align='center', showWhen=P0, offsetY=2, rate=240)
+
+# page 1 - TRIP: this drive's live figures, all from the car's own data, four rows under the caption.
+text('bc1_head', WX0, 168, 360, 'w_label', 'TRIP', color='dim', align='left', spacing=2, showWhen=P1)
+for i, (lab, tok) in enumerate([('TIME', '{{tripTime}}'), ('DIST', '{{tripDist}}'),
+                                ('AVG', '{{avgSpeed}}'), ('CONS', '{{avgCons}}')]):
+    y = 252 + i * 68
+    text('bc1_l%d' % i, WX0, y, 150, 'w_label', lab, color='dim', align='left', showWhen=P1)
+    text('bc1_v%d' % i, WX1 - 210, y - 4, 210, 'w_val', tok, align='right', showWhen=P1)
+
+# page 2 - AVERAGE: consumption and speed, each a big value with a small caption and static scale ticks below.
+text('bc2_head', WX0, 168, 360, 'w_label', 'AVERAGE', color='dim', align='left', spacing=2, showWhen=P2)
+text('bc2_cl', WX0, 232, 200, 'w_label', 'l/100km', color='dim', align='left', showWhen=P2)
+text('bc2_cv', WX1 - 180, 226, 180, 'w_val', '{{avgCons}}', align='right', showWhen=P2)
+for lab, cx in (('0', 190), ('10', WC), ('20', 470)):
+    text('bc2_ct' + lab, cx - 25, 288, 50, 'w_num2', lab, color='dim', align='center', showWhen=P2)
+text('bc2_sl', WX0, 366, 200, 'w_label', 'km/h', color='dim', align='left', showWhen=P2)
+text('bc2_sv', WX1 - 180, 360, 180, 'w_val', '{{avgSpeed}}', align='right', showWhen=P2)
+for lab, cx in (('0', 190), ('50', WC), ('100', 470)):
+    text('bc2_st' + lab, cx - 28, 422, 56, 'w_num2', lab, color='dim', align='center', showWhen=P2)
+
+# page 3 - MAP: no text; the shader opens the left window and hud.js hosts Waze into it.
 
 # ---- the top bar: the range, what is playing ---------------------------------------------------------------------
 W.append({'id': 'fuel_icon', 'type': 'icon', 'icon': 'fuel', 'z': 5, 'x': 640, 'y': 36, 'w': 26, 'h': 30, 'color': 'fg'})
@@ -97,6 +126,8 @@ layout = {
     'name': 'Runway',
     'packWaste': 6,
     'theme': 'runway',
+    '_bcPages': 4,
+    'mapLive': True,
     'slots': [
         {'id': 'r1', 'where': 'right, first ring', 'default': 'powerPct'},
         {'id': 'r2', 'where': 'right, second ring', 'default': 'torquePct'},
@@ -110,10 +141,11 @@ layout = {
     '_about': 'Runway cluster, generated by tools/gen_runway.py (edit that and regenerate): two rev bars leaning apart '
               'towards the driver like a runway, numbered per thousand, lit from the far end down to the revs and red past '
               'the redline; READY, the gear, the drive mode and the speed between them; two ring gauges on the right (power '
-              'and torque out of the box); a G-meter on the left, or four readouts ("runwayLeft"); a top bar with the range '
-              'and what is playing; a bottom row with two segmented bars (fuel level and boost), the clock and the outside '
-              'temperature. Every ring, bar and left readout is a readout slot. BMW\'s gear letter left uncovered. No map '
-              'window. Widget reference: shared/hud.js header.',
+              'and torque out of the box); a BC-button widget on the left replacing the old G-meter: now playing, trip, '
+              'average (consumption + speed) and a live Waze map page that fills the whole left black frame (turn on Show '
+              'Waze map inside the theme). A top bar with the range and what is playing; a bottom row with two segmented '
+              'bars (fuel level and boost), the clock and the outside temperature. Every ring and bar is a readout slot. '
+              'BMW\'s gear letter left uncovered. Widget reference: shared/hud.js header.',
     'widgets': W,
 }
 

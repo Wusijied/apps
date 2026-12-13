@@ -3039,6 +3039,7 @@ class HudApp {
             c.uniform(ref, 'u_trk', rgb(color(t, 'ringTrack')));
             c.uniform(ref, 'u_ink', rgb(t.ink));
             c.uniform(ref, 'u_flash', [0]);
+            c.uniform(ref, 'u_bc', [0]);                    // BC widget page (now playing / trip / average / map)
             const a = this._atlas(w.font || 'w_num2', x.ci);
             c.bind(ref, 'u_font', a.ref);
             c.uniform(ref, 'u_grid', [a.cols, a.rows]);
@@ -3643,11 +3644,16 @@ class HudApp {
             const rings = [0, 1].map((i) => (w.rings || [])[i]), mtrs = [0, 1].map((i) => (w.mtrs || [])[i]);
             const rv = rings.map((g) => (g ? q(this._slotFrac(g.slot)) : 0)), mv = mtrs.map((m) => (m ? q(this._slotFrac(m.slot)) : 0));
             const vr = isNum(rpm) ? q(rpm / 1000 / E) * E : 0;
-            const key = [vr, this.flash ? 1 : 0].concat(rv, mv).join('|');
+            // the BC button turns the left widget's page; the shader draws the page dots and, on the map page,
+            // cuts the whole left frame open for the hosted Waze map. Include the page in the key so a BC press
+            // re-uploads u_bc even when the revs and gauges have not moved.
+            const page = this._bcPageOf('runway');
+            const key = [vr, this.flash ? 1 : 0, page].concat(rv, mv).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_val', [vr]);
             x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
+            x.c.uniform(x.ref, 'u_bc', [page]);
             const ru = [], mu = [];
             rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
             mtrs.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));

@@ -114,3 +114,20 @@ assert(id8sport.widgets.some((widget) => widget.text === '{{speed}}'), 'ID8 Spor
 const runway = JSON.parse(fs.readFileSync(path.join(hudDir, 'layouts', 'runway.json'), 'utf8'));
 assert(runway.widgets.some((widget) => widget.stripRow === 'l'), 'Runway should keep the left bottom status strip');
 assert(runway.widgets.some((widget) => widget.stripRow === 'r'), 'Runway should keep the right bottom status strip');
+// Runway's four-page BC widget: 0 now playing, 1 trip, 2 average, 3 map.
+assert.strictEqual(runway._bcPages, 4, 'Runway should declare four BC pages');
+assert.strictEqual(runway.mapLive, true, 'Runway should keep its map window live (no rebuild on map toggle)');
+const rwEffect = runway.widgets.find((widget) => widget.type === 'runway');
+assert(rwEffect && Array.isArray(rwEffect.hole) && rwEffect.holeWhen === 'bcPage:runway:3',
+    'Runway should open the map hole only on BC page 3');
+assert(rwEffect.hole[2] >= 700, 'Runway map hole should cover the full left frame (shader trims it to the rail)');
+[0, 1, 2].forEach((page) => assert(runway.widgets.some((widget) => widget.showWhen === 'bcPage:runway:' + page),
+    'Runway BC page ' + page + ' should have visible text'));
+assert(runway.widgets.some((widget) => widget.text === '{{mediaTitle}}' && widget.showWhen === 'bcPage:runway:0'),
+    'Runway now-playing page should show the live title');
+assert(runway.widgets.some((widget) => widget.text === '{{mediaLyric:12}}'), 'Runway should show live lyrics');
+assert(runway.widgets.some((widget) => widget.text === '{{avgCons}}') && runway.widgets.some((widget) => widget.text === '{{avgSpeed}}'),
+    'Runway should show live average consumption and speed');
+assert(shaders.runway.includes('uniform float u_bc;') && hudSource.includes("c.uniform(ref, 'u_bc', [0])"),
+    'Runway shader and hud.js should agree on the u_bc page uniform');
+assert(!app.settings.some((setting) => setting.key === 'runwayLeft'), 'the obsolete runwayLeft setting should be removed');

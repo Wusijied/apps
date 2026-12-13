@@ -2,7 +2,7 @@
   "id": "cluster_themes",
   "title": "Cluster Themes",
   "description": "Redraws the instrument cluster with ID8 Sport, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon",
-  "version": "0.20.4",
+  "version": "0.20.5",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -1408,22 +1408,6 @@
         [
           "off",
           "Off"
-        ]
-      ]
-    },
-    {
-      "key": "runwayLeft",
-      "label": "Runway: left panel",
-      "type": "choice",
-      "default": "gmeter",
-      "options": [
-        [
-          "gmeter",
-          "G-meter"
-        ],
-        [
-          "readouts",
-          "Four readouts"
         ]
       ]
     },

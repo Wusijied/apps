@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 14 2026
 
+- **Cluster Themes 0.20.5:** Runway's left-hand G-meter is now a four-page BC-button widget, like the owner's ID8 Sport / M cluster. A short press of BC cycles: (1) now playing — live title, artist and scrolling lyric; (2) trip — this drive's live time, distance, average speed and consumption; (3) average — live consumption and speed over static 0–20 L/100km and 0–100 km/h scale rules; (4) a live Waze map that fills the whole left black frame. The four page dots and the map window are drawn by the runway shader (`u_bc`); on page 3 the shader cuts the frame open right up to the leaning rev bar and cluster-render hosts the car's map into it (turn on "Show Waze map inside the theme"). The old `runwayLeft` G-meter/readouts setting is removed.
 - **Cluster Themes 0.20.4:** Runway's bottom-left segmented bar is now a fuel gauge instead of a coolant-temperature gauge. Its readout slot (`b1`) defaults to the fuel-level sensor, so the bar fills with the tank level and the label / value / unit read `FUEL`, the percentage and `%`. As with every Runway slot it can still be reassigned in the settings.
 
 ## Dec 13 2026

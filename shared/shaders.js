@@ -4004,6 +4004,7 @@ uniform float u_val;       // revs, in thousands
 uniform float u_n;         // thousands on the scale
 uniform float u_redFrom;   // where the red zone starts, in thousands
 uniform float u_flash;
+uniform float u_bc;        // BC widget page index (0..3): 0 now playing, 1 trip, 2 average, 3 map
 uniform sampler2D u_font;
 uniform vec2 u_grid;
 uniform vec2 u_cell;
@@ -4164,7 +4165,33 @@ void main() {
         if (float(i) >= u_nline) break;
         c = mix(c, u_frame, cov(segd(p, u_line[i].xy, u_line[i].zw) - 1.0));
     }
-    gl_FragColor = vec4(c, 1.0);
+
+    // ---- the BC widget's page dots (four), at the foot of the left panel, x 318, gap 8, y 500 ----
+    //      u_bc carries the current page; the active dot is red, the others a dim blue-grey. Hidden on the map page.
+    if (u_bc < 2.5) {
+        for (int i = 0; i < 4; i++) {
+            float dx = length(p - vec2(300.0 + float(i) * 8.0, 500.0));
+            float on = 1.0 - step(0.5, abs(float(i) - u_bc));
+            c = mix(c, mix(vec3(0.28, 0.32, 0.40), u_red, on), cov(dx - 2.3));
+        }
+    }
+
+    // ---- page 3 — the BC map page: open the whole left black frame to the car's Waze map ----
+    //      The window is the rectangle the layout declares (x 30..560, y 112..620), trimmed on the right by the
+    //      leaning outer rail of the left bar (x = mix(u_bar.x, u_bar.z, t)). Everything inside it goes see-through
+    //      so cluster-render's hosted map (there is a hole on this connection) fills the frame. A 2 px feather keeps
+    //      the edge clean. The bright bars, rings and bottom row are all outside, so they stay.
+    float alpha = 1.0;
+    if (u_bc > 2.5) {
+        float t = clamp((p.y - u_barY.x) / (u_barY.y - u_barY.x), 0.0, 1.0);
+        float rail = mix(u_bar.x, u_bar.z, t) - 4.0;          // just inside the left bar's outer edge
+        float inside = step(30.0, p.x) * step(p.x, rail)
+                     * step(112.0, p.y) * step(p.y, 620.0);
+        // feather the top, bottom and right edges; the far-left panel edge is the panel boundary
+        float e = min(min(p.y - 112.0, 620.0 - p.y), rail - p.x);
+        alpha = 1.0 - inside * smoothstep(0.0, 2.0, e);
+    }
+    gl_FragColor = vec4(c, alpha);
 }
 `;
 
