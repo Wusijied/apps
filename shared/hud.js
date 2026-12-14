@@ -319,6 +319,11 @@ const HY_BLUE = [77, 191, 255, 255], HY_GREEN = [51, 217, 128, 255];
 const SPEED_SCALE_SHAK = { us: [0, 20, 40, 60, 80, 100, 120, 160, 200], metric: [0, 30, 60, 90, 120, 150, 180, 250, 320] };
 const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true, emblem: true, mcover: true, mcprog: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
+// Boot priority (0.22.1): DME diagnostics, the low-frequency maintenance timers and Waze are not needed for the
+// first frame — their flags (needsBoost/needsHv/...) are only set by the first rebuild, Waze's mapRect is only known
+// then, and the 60 s / 5 s timers do nothing on boot. They are deferred to _bootTail() right after the first rebuild.
+// If cluster-render never comes up (not installed on the car), a fallback still starts them so status/DME/others live.
+const BOOT_TAIL_FALLBACK_MS = 3000;
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
 const STALL_WARN_MS = 5000;
@@ -655,6 +660,8 @@ class HudApp {
         this.socketPath = process.env.HUD_CLUSTER_SOCKET || this.config.socketPath || DEFAULT_PATH;
         this.clients = [];               // the connections to cluster-render: [0] the app's own, more for "conn" widgets
         this.started = false;
+        this.bootTailDone = false;       // 0.22.1: the low-priority subsystems start once, after the first frame
+        this.bootTailT = null;
         this.layerStates = new Map();    // "<conn>:<ref>" -> { state, reason, since, long } from cluster-render
         this.stallTimers = new Map();    // "<conn>:<ref>" -> timer: warns if the layer is still stalled after STALL_WARN_MS
         this.client = this._clientAt(0);
@@ -1112,7 +1119,19 @@ class HudApp {
         c.on('ready', () => {
             this.log.info('cluster-render ready' + tag + ' (backend=' + c.backend + (c.hostLayers ? ', hosts from layers' : '') + ')');
             if (ci === 0 && this.waze && this.target === 'panel') this.waze.hosting(c.hostLayers === true);
-            if (ci === 0) this._rebuild(); else this._status();
+            if (ci !== 0) { this._status(); return; }
+            // Boot fast path (0.22.0): the ready event can fire more than once around a reconnect. Defer the
+            // rebuild to the next turn of the loop so this callback returns at once, and coalesce duplicates:
+            // only the first ready in a turn schedules a rebuild; a later one in the same turn is a no-op.
+            // _rebuildInner still runs synchronously (all widgets created before the first frame), so nothing
+            // is left half-drawn — we only stop the ready callback itself from blocking on the rebuild.
+            if (this.bootRebuildScheduled) return;
+            this.bootRebuildScheduled = true;
+            setImmediate(() => {
+                this.bootRebuildScheduled = false;
+                this._guard('ready rebuild', () => this._rebuild());
+                this._bootTail();           // first frame is up: now start the deferred subsystems
+            });
         });
         c.on('disconnected', () => {
             this.log.warn('cluster-render disconnected' + tag + ', client will retry');
@@ -1203,10 +1222,28 @@ class HudApp {
     start() {
         this.log.info('connecting to cluster-render at ' + this.socketPath);
         this.started = true;
+        // Boot priority (0.22.1): only the first-frame path starts here — the socket connect, the widget tick,
+        // the screen/claim arbitration that _layoutName() consults before the first rebuild, and one status line.
+        // Everything else (DME diagnostics, the 60 s / 5 s timers, Waze) is deferred to _bootTail() until after
+        // the first frame; see 0.22.0 below for why the 10 ms quick tick is gone.
         this.clients.forEach((c) => c.connect());
         this.tickTimer = setInterval(() => this._guard('tick', () => this._tick()), TICK_MS);
-        this.quickTimer = setInterval(() => this._guard('quick tick', () => this._quickTick()), 10);
-        // Auto theme: check for sunrise / sunset once a minute; the status line too
+        // Auto theme / status checks and the DME link and Waze are started by _bootTail() after the first frame.
+        if (this.target === 'hud') this.claimTimer = setInterval(() => this._guard('hud claim', () => this._hudClaim()), CLAIM_MS);
+        this._status();
+        this.screen.start();
+        // Fallback: if cluster-render never becomes ready (not installed on the car), still bring the deferred
+        // subsystems up after a few seconds so status, DME and Waze don't stay down forever. _bootTail is idempotent.
+        this.bootTailT = setTimeout(() => this._guard('boot tail fallback', () => this._bootTail()), BOOT_TAIL_FALLBACK_MS);
+    }
+
+    /** 0.22.1: start the low-priority subsystems once, after the first frame (ready rebuild) or on the fallback timer.
+     *  Kept out of start() so their synchronous setup (DME's require + link.init handshake, Waze's first poll) never
+     *  sits in front of the first rebuild. Idempotent: the ready path and the fallback can both call it. */
+    _bootTail() {
+        if (this.bootTailDone) return;
+        this.bootTailDone = true;
+        clearTimeout(this.bootTailT); this.bootTailT = null;
         this.themeTimer = setInterval(() => this._guard('theme check', () => {
             if (this._themeName() !== this.themeName || this._nightDim() !== this.nightOn || this._hudHoliday() !== (this.hudHoliday || null) ||
                 this._holidayNow() !== (this.holidayAt || null)) this._rebuild();
@@ -1214,11 +1251,8 @@ class HudApp {
             if (this.client.ready) this.client.status();      // the scene ids (scenesApart) can change: guard, update
         }), 60000);
         this.statusTimer = setInterval(() => this._guard('status', () => this._status()), 5000);
-        if (this.target === 'hud') this.claimTimer = setInterval(() => this._guard('hud claim', () => this._hudClaim()), CLAIM_MS);
-        this._status();
         this._startDme();
         if (this.waze) { this.waze.start(); this._wazeWant(); }
-        this.screen.start();
     }
 
     /** Waze's map on the panel while the setting is on and a map window is open: the cluster's mapUp window,
@@ -1360,8 +1394,8 @@ class HudApp {
         this._stopped = true;
         (this.mediaLyricSubs || []).forEach((s) => { try { if (s && typeof s.stop === 'function') s.stop(); else if (s && typeof s.shutdown === 'function') s.shutdown(); } catch (e) { /* ignore */ } });
         this.mediaLyricSubs = [];
+        clearTimeout(this.bootTailT); this.bootTailT = null;
         clearInterval(this.tickTimer);
-        clearInterval(this.quickTimer);
         clearInterval(this.themeTimer);
         clearInterval(this.statusTimer);
         clearInterval(this.dmeTimer);
