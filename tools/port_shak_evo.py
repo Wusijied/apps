@@ -227,6 +227,9 @@ create_js = """        if (w.type === 'evo') {
             const path = (P, f) => [[P[0], P[1], P[2], P[3] * Math.PI / 180], [P[4], P[5], f, P[6] || 1]];
             const rp = path(w.revPath, 1), sp = path(w.spdPath, -1), vp = path(w.visor, 1);
             c.uniform(ref, 'u_size', [w.w, w.h]);
+            const R = w.rect || w;
+            c.uniform(ref, 'u_rect', [R.w, R.h]);
+            c.uniform(ref, 'u_org', [R.x - w.x, R.y - w.y]);
             c.uniform(ref, 'u_ra', rp[0]); c.uniform(ref, 'u_rb', rp[1]);
             c.uniform(ref, 'u_sa', sp[0]); c.uniform(ref, 'u_sb', sp[1]);
             c.uniform(ref, 'u_va', vp[0]); c.uniform(ref, 'u_vb', vp[1]);
@@ -422,8 +425,15 @@ for setting in d['settings']:
 # description + version
 if 'Shak' not in d['description']:
     d['description'] += ', Shak (EVO)'
-d['version'] = '0.21.0'
-note('  version 0.21.0')
+# never roll a newer version back (a port re-run must not undo our patch releases)
+def _vt(v):
+    try:
+        return tuple(int(x) for x in str(v).split('.'))
+    except Exception:
+        return (0,)
+if _vt(d.get('version', '0')) < (0, 21, 0):
+    d['version'] = '0.21.0'
+    note('  version 0.21.0')
 json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 open(p, 'a').write('\n')
 

@@ -4441,10 +4441,13 @@ void main() {
     acc = over(finP(boomerangs(p)), acc);
     acc = over(finP(gauges(p)), acc);
     acc = over(finP(rail(p)), acc);
-    // BC page dots under the right-wing widget (axis x 1612, y 442): the active page is red.
+    // BC page dots under the right-wing widget (axis x 1612): the active page is red.
+    // The now-playing card (pg 0) runs lower — cover / lyric / song / progress bar — so its dots
+    // sit below the bar at y=490; the average and trip pages keep the original y=442.
+    float dotY = u_bc < 0.5 ? 490.0 : 442.0;
     vec4 dots = vec4(0.0);
     for (int i = 0; i < 3; i++) {
-        float dx = length(p - vec2(1612.0 + (float(i) - 1.0) * 12.0, 442.0));
+        float dx = length(p - vec2(1612.0 + (float(i) - 1.0) * 12.0, dotY));
         float on = 1.0 - step(0.5, abs(float(i) - u_bc));
         put(dots, mix(vec3(0.28, 0.32, 0.40), RED, on), cov(dx - 2.3));
     }

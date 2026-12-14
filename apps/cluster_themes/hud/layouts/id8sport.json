@@ -368,26 +368,23 @@
       "id": "w24"
     },
     {
-      "type": "text",
-      "x": 190,
-      "y": 220,
-      "w": 280,
-      "h": 23,
-      "text": "NOW PLAYING",
-      "font": "m_label",
-      "color": "fg",
-      "align": "left",
+      "type": "mediaart",
+      "x": 270,
+      "y": 195,
+      "w": 120,
+      "h": 120,
+      "z": 6,
+      "radius": 6,
       "conn": 1,
-      "showWhen": "bcPage:id8sport:0",
-      "z": 5,
+      "showWhen": "bcPage:id8sport:0&media",
       "id": "w25"
     },
     {
       "type": "text",
       "x": 190,
-      "y": 286,
+      "y": 330,
       "w": 280,
-      "h": 34,
+      "h": 30,
       "text": "{{mediaTitle}}",
       "font": "m_badge",
       "color": "fg",
@@ -395,29 +392,13 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:0",
       "offsetY": 2,
-      "z": 5,
+      "z": 7,
       "id": "w26"
     },
     {
       "type": "text",
       "x": 190,
       "y": 373,
-      "w": 280,
-      "h": 30,
-      "text": "{{mediaArtist}}",
-      "font": "m_badge",
-      "color": "dim",
-      "align": "left",
-      "conn": 1,
-      "showWhen": "bcPage:id8sport:0",
-      "offsetY": 2,
-      "z": 5,
-      "id": "w27"
-    },
-    {
-      "type": "text",
-      "x": 190,
-      "y": 433,
       "w": 280,
       "h": 30,
       "text": "{{mediaLyric:12}}",
@@ -428,8 +409,34 @@
       "showWhen": "bcPage:id8sport:0",
       "offsetY": 2,
       "rate": 240,
-      "z": 5,
+      "z": 7,
+      "id": "w27"
+    },
+    {
+      "type": "mcprog",
+      "x": 225,
+      "y": 412,
+      "w": 170,
+      "h": 12,
+      "z": 6,
+      "conn": 1,
+      "showWhen": "bcPage:id8sport:0",
       "id": "w28"
+    },
+    {
+      "type": "text",
+      "x": 400,
+      "y": 411,
+      "w": 60,
+      "h": 34,
+      "text": "{{mediaElapsed}}",
+      "font": "m_tiny",
+      "color": "dim",
+      "align": "right",
+      "conn": 1,
+      "showWhen": "bcPage:id8sport:0",
+      "z": 7,
+      "id": "w29"
     },
     {
       "type": "text",
@@ -444,7 +451,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w29"
+      "id": "w30"
     },
     {
       "type": "text",
@@ -459,7 +466,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w30"
+      "id": "w31"
     },
     {
       "type": "text",
@@ -474,7 +481,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w31"
+      "id": "w32"
     },
     {
       "type": "text",
@@ -489,7 +496,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w32"
+      "id": "w33"
     },
     {
       "type": "text",
@@ -504,7 +511,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w33"
+      "id": "w34"
     },
     {
       "type": "text",
@@ -519,7 +526,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w34"
+      "id": "w35"
     },
     {
       "type": "text",
@@ -534,7 +541,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w35"
+      "id": "w36"
     },
     {
       "type": "text",
@@ -549,7 +556,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w36"
+      "id": "w37"
     },
     {
       "type": "text",
@@ -564,7 +571,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w37"
+      "id": "w38"
     },
     {
       "type": "text",
@@ -579,7 +586,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
-      "id": "w38"
+      "id": "w39"
     },
     {
       "type": "text",
@@ -594,7 +601,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w39"
+      "id": "w40"
     },
     {
       "type": "text",
@@ -609,7 +616,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w40"
+      "id": "w41"
     },
     {
       "type": "text",
@@ -624,7 +631,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w41"
+      "id": "w42"
     },
     {
       "type": "text",
@@ -639,7 +646,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w42"
+      "id": "w43"
     },
     {
       "type": "text",
@@ -654,7 +661,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w43"
+      "id": "w44"
     },
     {
       "type": "text",
@@ -669,7 +676,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w44"
+      "id": "w45"
     },
     {
       "type": "text",
@@ -684,7 +691,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w45"
+      "id": "w46"
     },
     {
       "type": "text",
@@ -699,7 +706,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w46"
+      "id": "w47"
     },
     {
       "type": "text",
@@ -714,7 +721,7 @@
       "conn": 1,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
-      "id": "w47"
+      "id": "w48"
     },
     {
       "type": "fill",
@@ -725,7 +732,7 @@
       "color": "bg",
       "z": 0,
       "stripRow": "l",
-      "id": "w48"
+      "id": "w49"
     },
     {
       "type": "fill",
@@ -736,7 +743,7 @@
       "color": "bg",
       "z": 0,
       "stripRow": "r",
-      "id": "w49"
+      "id": "w50"
     },
     {
       "type": "text",
@@ -750,7 +757,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "l",
-      "id": "w50"
+      "id": "w51"
     },
     {
       "type": "text",
@@ -764,7 +771,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "l",
-      "id": "w51"
+      "id": "w52"
     },
     {
       "type": "text",
@@ -778,7 +785,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "l",
-      "id": "w52"
+      "id": "w53"
     },
     {
       "type": "text",
@@ -792,7 +799,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "l",
-      "id": "w53"
+      "id": "w54"
     },
     {
       "type": "text",
@@ -806,7 +813,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "r",
-      "id": "w54"
+      "id": "w55"
     },
     {
       "type": "text",
@@ -820,7 +827,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "r",
-      "id": "w55"
+      "id": "w56"
     }
   ]
 }

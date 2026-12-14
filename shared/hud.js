@@ -317,7 +317,7 @@ const ZONE_RGB = [[0.97, 0.98, 1.0], [1.0, 0.68, 0.1], [1.0, 0.18, 0.24]];
 const PEAK_HOLD_MS = 1500, PEAK_FALL = 0.001, ZONE_EASE_MS = 140;
 const HY_BLUE = [77, 191, 255, 255], HY_GREEN = [51, 217, 128, 255];
 const SPEED_SCALE_SHAK = { us: [0, 20, 40, 60, 80, 100, 120, 160, 200], metric: [0, 30, 60, 90, 120, 150, 180, 250, 320] };
-const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true, emblem: true };
+const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true, emblem: true, mcover: true, mcprog: true };
 const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
 // an image layer is "stalled" until its first pixels reach cluster-render, which after a rebuild takes a second or two
 // through the upload budget: normal. Only one still stalled this long is logged as a problem (and its recovery)
@@ -437,6 +437,65 @@ function scrollText(text, maxChars, sinceMs) {
 function unknownAlbum(v) { return /^(?:unknown\s+album|album\s+unknown|未知专辑|未知的专辑|专辑未知)$/i.test(String(v || '').trim()); }
 /** Seconds as m:ss. */
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)
+
+/**
+ * Mclassic's now-playing panel — the owner's real-car look of a big cover warped into the right
+ * "sail" with a smaller square cover, two lyric lines, the song name and a progress bar. Everything
+ * is painted here as plain RGBA pixels on ordinary image layers (the same car-proven path as
+ * "mediaart"), so no shader sampler2D / RGBA8 asset binding is needed. Three painters:
+ *   paintMcSail  — the big arc-shaped background: the cover warped into the boomerang's crescent.
+ *   paintMcBar   — the progress bar: a dim track and a bright amber filled portion to `frac`.
+ * Both write straight (non-premultiplied) RGBA into a w*h*4 buffer, like CoverArt.thumbnail does.
+ */
+function paintMcSail(cover, w, h) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    if (!cover || !cover.data) return out;
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    // The right "sail": album art fills a panel whose right edge is a bow (the M boomerang's white
+    // arc in the photo), pulled in at the top and bottom. The art is washed cool and dim so white
+    // type reads on top of it, and a bright hairline traces the bowed edge.
+    for (let y = 0; y < h; y++) {
+        const v = y / (h - 1);
+        const bow = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.85)), 0.75);  // 0 at ends, 1 in the middle
+        const xo = 0.80 + 0.20 * bow;      // bowed right edge
+        for (let x = 0; x < w; x++) {
+            const u = x / (w - 1);
+            if (u > xo) continue;
+            const q = (y * w + x) * 4;
+            // stretch the square cover across the panel, cropping to its middle band vertically
+            const sxp = Math.max(0, Math.min(sw - 1, Math.round(u * (sw - 1))));
+            const syp = Math.max(0, Math.min(sh - 1, Math.round((0.12 + 0.76 * v) * (sh - 1))));
+            const sp = (syp * sw + sxp) * 4;
+            out[q]     = Math.round(src[sp]     * 0.66);
+            out[q + 1] = Math.round(src[sp + 1] * 0.70);
+            out[q + 2] = Math.round(src[sp + 2] * 0.82);
+            // bright hairline along the bowed edge, soft fade at the four sides
+            const edge = xo - u;
+            const line = edge < 0.006 && v > 0.04 && v < 0.96 ? 1 : 0;
+            const ea = Math.min(1, u / 0.04, v / 0.05, (1 - v) / 0.05);
+            out[q + 3] = Math.round(255 * Math.max(0, Math.min(1, ea)));
+            if (line) { out[q] = 236; out[q + 1] = 242; out[q + 2] = 250; }
+        }
+    }
+    return out;
+}
+function paintMcBar(w, h, frac) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    const cy = (h - 1) / 2, th = Math.max(1, Math.round(h * 0.22));   // track thickness
+    for (let y = 0; y < h; y++) {
+        const dy = y - cy;
+        for (let x = 0; x < w; x++) {
+            const u = x / (w - 1), q = (y * w + x) * 4;
+            const cap = Math.min(1, u / 0.02, (1 - u) / 0.02);
+            if (Math.abs(dy) > th / 2 || cap <= 0) continue;
+            const done = frac >= 0 && u <= frac;
+            const c = done ? [255, 196, 32] : [92, 96, 104];         // amber fill / dim track
+            out[q] = c[0]; out[q + 1] = c[1]; out[q + 2] = c[2];
+            out[q + 3] = Math.round(255 * cap * (done ? 1 : 0.8));
+        }
+    }
+    return out;
+}
 const ROAD_DASH_M = 12;            // the Sport road: metres per dash and gap (shaders.js sdash u_road)
 const CUE_TYPES = { lights: true, shiftbar: true, revbar: true, revarc: true, ribbon: true, mtach: true, runway: true };
 // the shift-light test (page.js Alerts): rpm climbs from TEST_FROM to just past the shift point, then holds
@@ -2661,6 +2720,12 @@ class HudApp {
             const path = (P, f) => [[P[0], P[1], P[2], P[3] * Math.PI / 180], [P[4], P[5], f, P[6] || 1]];
             const rp = path(w.revPath, 1), sp = path(w.spdPath, -1), vp = path(w.visor, 1);
             c.uniform(ref, 'u_size', [w.w, w.h]);
+            // the EVO shader draws in v_uv*u_rect+u_org coordinates (unlike the
+            // older sdash/mdash which use u_size). Without u_rect the whole
+            // p collapses to a point and every line/frame/band disappears.
+            const R = w.rect || w;
+            c.uniform(ref, 'u_rect', [R.w, R.h]);
+            c.uniform(ref, 'u_org', [R.x - w.x, R.y - w.y]);
             c.uniform(ref, 'u_ra', rp[0]); c.uniform(ref, 'u_rb', rp[1]);
             c.uniform(ref, 'u_sa', sp[0]); c.uniform(ref, 'u_sb', sp[1]);
             c.uniform(ref, 'u_va', vp[0]); c.uniform(ref, 'u_vb', vp[1]);
@@ -3712,6 +3777,23 @@ class HudApp {
                 }
             }
             this._blitDiff(x, pixels);
+        } else if (w.type === 'mcover') {
+            // Mclassic now-playing: the cover warped into the right sail. Repaints only when the
+            // cover or its visibility changes (same trigger as mediaart), not on every tick.
+            const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
+            if (!force && x.last === key) return;
+            x.last = key;
+            const pixels = visible ? paintMcSail(this.mediaCover, w.w, w.h) : Buffer.alloc(w.w * w.h * 4, 0);
+            this._blitDiff(x, pixels);
+        } else if (w.type === 'mcprog') {
+            // Mclassic now-playing progress track: the amber fill advances with the song's fraction.
+            const visible = this._shownNow(w);
+            const e = this._mediaElapsed();
+            const frac = visible && this._mediaOn() && e !== null && this.media.total > 0
+                ? Math.round(Math.min(1, Math.max(0, e / this.media.total)) * 100) / 100 : -1;
+            if (!force && x.last === frac) return;
+            x.last = frac;
+            this._blitDiff(x, paintMcBar(w.w, w.h, frac));
         } else if (w.type === 'atext') {
             if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
             const s = this._resolve(w.text);

@@ -438,51 +438,87 @@
       "id": "w30"
     },
     {
-      "type": "text",
-      "x": 1503,
-      "y": 246,
-      "w": 174,
-      "h": 23,
-      "text": "NOW PLAYING",
-      "font": "m_label",
-      "color": "fg",
-      "align": "left",
+      "type": "mediaart",
+      "x": 1485,
+      "y": 250,
+      "w": 120,
+      "h": 120,
+      "z": 6,
       "conn": 1,
-      "showWhen": "bcPage:mclassic:0",
-      "z": 5,
+      "radius": 6,
+      "showWhen": "bcPage:mclassic:0&media",
       "id": "w31"
     },
     {
       "type": "text",
-      "x": 1503,
-      "y": 311,
-      "w": 218,
-      "h": 38,
-      "text": "{{mediaTitle}}",
+      "x": 1485,
+      "y": 378,
+      "w": 320,
+      "h": 30,
+      "text": "{{mediaLyric}}",
       "font": "m_badge",
       "color": "fg",
-      "align": "center",
+      "align": "left",
       "conn": 1,
       "showWhen": "bcPage:mclassic:0",
-      "offsetY": 2,
-      "z": 5,
+      "z": 7,
       "id": "w32"
     },
     {
       "type": "text",
-      "x": 1503,
-      "y": 371,
-      "w": 218,
+      "x": 1485,
+      "y": 413,
+      "w": 320,
       "h": 30,
-      "text": "{{mediaArtist}}",
+      "text": "{{mediaTitle}}",
       "font": "m_badge",
-      "color": "dim",
-      "align": "center",
+      "color": "fg",
+      "align": "left",
       "conn": 1,
       "showWhen": "bcPage:mclassic:0",
-      "offsetY": 2,
-      "z": 5,
+      "z": 7,
       "id": "w33"
+    },
+    {
+      "type": "mcprog",
+      "x": 1485,
+      "y": 458,
+      "w": 200,
+      "h": 12,
+      "z": 6,
+      "conn": 1,
+      "showWhen": "bcPage:mclassic:0",
+      "id": "w34"
+    },
+    {
+      "type": "text",
+      "x": 1680,
+      "y": 439,
+      "w": 60,
+      "h": 34,
+      "text": "{{mediaElapsed}}",
+      "font": "m_tiny",
+      "color": "dim",
+      "align": "right",
+      "conn": 1,
+      "showWhen": "bcPage:mclassic:0",
+      "z": 7,
+      "id": "w35"
+    },
+    {
+      "type": "text",
+      "x": 1485,
+      "y": 378,
+      "w": 320,
+      "h": 30,
+      "text": "NOW PLAYING",
+      "font": "m_label",
+      "color": "dim",
+      "align": "left",
+      "conn": 1,
+      "showWhen": "bcPage:mclassic:0&!media",
+      "z": 7,
+      "id": "w36"
     },
     {
       "type": "text",
@@ -497,7 +533,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w34"
+      "id": "w37"
     },
     {
       "type": "text",
@@ -512,7 +548,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w35"
+      "id": "w38"
     },
     {
       "type": "text",
@@ -527,7 +563,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w36"
+      "id": "w39"
     },
     {
       "type": "text",
@@ -542,7 +578,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w37"
+      "id": "w40"
     },
     {
       "type": "text",
@@ -557,7 +593,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w38"
+      "id": "w41"
     },
     {
       "type": "text",
@@ -572,7 +608,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w39"
+      "id": "w42"
     },
     {
       "type": "text",
@@ -587,7 +623,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w40"
+      "id": "w43"
     },
     {
       "type": "text",
@@ -602,7 +638,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w41"
+      "id": "w44"
     },
     {
       "type": "text",
@@ -617,7 +653,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w42"
+      "id": "w45"
     },
     {
       "type": "text",
@@ -632,7 +668,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:1",
       "z": 5,
-      "id": "w43"
+      "id": "w46"
     },
     {
       "type": "text",
@@ -647,7 +683,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w44"
+      "id": "w47"
     },
     {
       "type": "text",
@@ -662,7 +698,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w45"
+      "id": "w48"
     },
     {
       "type": "text",
@@ -677,7 +713,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w46"
+      "id": "w49"
     },
     {
       "type": "text",
@@ -692,7 +728,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w47"
+      "id": "w50"
     },
     {
       "type": "text",
@@ -707,7 +743,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w48"
+      "id": "w51"
     },
     {
       "type": "text",
@@ -722,7 +758,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w49"
+      "id": "w52"
     },
     {
       "type": "text",
@@ -737,7 +773,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w50"
+      "id": "w53"
     },
     {
       "type": "text",
@@ -752,7 +788,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w51"
+      "id": "w54"
     },
     {
       "type": "text",
@@ -767,7 +803,7 @@
       "conn": 1,
       "showWhen": "bcPage:mclassic:2",
       "z": 5,
-      "id": "w52"
+      "id": "w55"
     },
     {
       "type": "fill",
@@ -778,7 +814,7 @@
       "color": "bg",
       "z": 0,
       "stripRow": "l",
-      "id": "w53"
+      "id": "w56"
     },
     {
       "type": "fill",
@@ -789,7 +825,7 @@
       "color": "bg",
       "z": 0,
       "stripRow": "r",
-      "id": "w54"
+      "id": "w57"
     },
     {
       "type": "text",
@@ -803,7 +839,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "l",
-      "id": "w55"
+      "id": "w58"
     },
     {
       "type": "text",
@@ -817,7 +853,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "l",
-      "id": "w56"
+      "id": "w59"
     },
     {
       "type": "text",
@@ -831,7 +867,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "l",
-      "id": "w57"
+      "id": "w60"
     },
     {
       "type": "text",
@@ -845,7 +881,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "l",
-      "id": "w58"
+      "id": "w61"
     },
     {
       "type": "text",
@@ -859,7 +895,7 @@
       "align": "right",
       "z": 3,
       "stripRow": "r",
-      "id": "w59"
+      "id": "w62"
     },
     {
       "type": "text",
@@ -873,7 +909,7 @@
       "align": "left",
       "z": 3,
       "stripRow": "r",
-      "id": "w60"
+      "id": "w63"
     }
   ]
 }

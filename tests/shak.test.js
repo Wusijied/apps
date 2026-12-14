@@ -95,5 +95,38 @@ widgets.forEach((w) => {
     ids[w.id] = true;
 });
 
+
+// The EVO shader draws in v_uv*u_rect+u_org coordinates (unlike the older
+// sdash/mdash which use u_size). If the create handler forgets u_rect/u_org,
+// u_rect=(0,0) collapses every p to a point and all the lines, hexagon frame,
+// rev band, speed band and map window silently disappear -- which is exactly
+// what happened on a real car. Check every uniform the shader declares is sent.
+const hudSource = fs.readFileSync(path.join(ROOT, 'shared', 'hud.js'), 'utf8');
+const shaderSource = fs.readFileSync(path.join(ROOT, 'shared', 'shaders.js'), 'utf8');
+const evoBodyMatch = shaderSource.match(/const EVO = `([\s\S]*?)`;/);
+assert.ok(evoBodyMatch, 'EVO shader not found in shared/shaders.js');
+const evoUniforms = [...new Set(
+    [...evoBodyMatch[1].matchAll(/uniform\s+\w+\s+(u_\w+)/g)].map((m) => m[1])
+)];
+const evoCreate = hudSource.match(/if \(w\.type === 'evo'\) \{([\s\S]*?)\n        \} else if/);
+assert.ok(evoCreate, 'evo create handler not found in shared/hud.js');
+evoUniforms.forEach((u) => {
+    assert.ok(evoCreate[1].includes("'" + u + "'"),
+        'evo create handler does not upload ' + u + ': it would draw nothing for that part');
+});
+
+
+// With the map up, the big speed and gear readouts must stay centred like the
+// baked preview, not stranded at the right edge (x=1470) as upstream ships them.
+const byId = {};
+widgets.forEach((w) => { byId[w.id] = w; });
+[['speed', 'mspeed'], ['speed_unit', 'mspeed_unit'], ['gear', 'mgear']].forEach(([a, b]) => {
+    assert.ok(byId[a] && byId[b], 'both the plain and map-up readouts "' + a + '"/"' + b + '" must exist');
+    ['x', 'y', 'w', 'h'].forEach((k) => {
+        assert.strictEqual(byId[b][k], byId[a][k],
+            'map-up widget "' + b + '" has a different ' + k + ' than the centred "' + a + '"');
+    });
+});
+
 console.log('shak: ' + widgets.length + ' widgets, ' + icons.length + ' icons, ' + fonts.size +
     ' fonts, ' + zooming.length + ' zooming numbers: the panel draws complete');

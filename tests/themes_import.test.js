@@ -22,7 +22,7 @@ const appDir = path.join(__dirname, '../apps/cluster_themes');
 const hudDir = path.join(appDir, 'hud');
 const app = JSON.parse(fs.readFileSync(path.join(appDir, 'app.json'), 'utf8'));
 const themes = ['aero', 'apex', 'id8sport', 'circuit', 'giallo', 'hexa', 'rosso', 'runway', 'veloce', 'vetro', 'viaggio'];
-const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'picture', 'garland', 'nav']);
+const imageTypes = new Set(['text', 'scale', 'stripe', 'badge', 'gridlabels', 'icon', 'mediaart', 'swatchimg', 'picture', 'garland', 'nav', 'mcover', 'mcprog']);
 const hudSource = fs.readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
 assert(/w\.type === 'giface' \|\| w\.type === 'gineedle'/.test(hudSource), 'Giallo needs RPM updates for its face and needle');
 assert(/w\.type === 'ropod'/.test(hudSource) && /tach\[1\]\[3\]/.test(hudSource), 'Rosso pod needs RPM updates');

@@ -58,13 +58,18 @@ PW = 360                       # the widget's usable width, x 150..510
 def CW(w): return WC - w / 2   # left edge of a box centred on WC
 P0, P1, P2 = 'bcPage:runway:0', 'bcPage:runway:1', 'bcPage:runway:2'
 
-# page 0 - NOW PLAYING: a clean centred stack, every row centred on x=330. Song / artist / live lyric can hold
-#      upper + lower case and CJK, so w_title / w_label (both cover both cases) with hud_text's CJK fallback;
-#      offsetY lifts CJK to the baseline.
-text('bc0_head', CW(PW), 168, PW, 'w_label', 'NOW PLAYING', color='dim', align='center', spacing=2, showWhen=P0)
-text('bc0_title', CW(PW), 250, PW, 'w_title', '{{mediaTitle}}', align='center', showWhen=P0, offsetY=2)
-text('bc0_artist', CW(PW), 322, PW, 'w_label', '{{mediaArtist}}', color='dim', align='center', showWhen=P0, offsetY=2)
-text('bc0_lyric', CW(PW), 408, PW, 'w_label', '{{mediaLyric:12}}', align='center', showWhen=P0, offsetY=2, rate=240)
+# page 0 - NOW PLAYING: the M Classic music card, rebuilt in the Runway left panel. A rounded square cover
+#      heads a centred column of the live lyric and the song name, with the amber progress bar beneath —
+#      no curved cover background. Every row is centred on x=330 (CW(w) is the centred box's left edge).
+#      Song / lyric can hold upper + lower case and CJK, so w_title / w_label with hud_text's CJK fallback;
+#      the 360 px box holds the ~245 px CJK lyric. Everything is painted on ordinary image layers (the
+#      car-proven mediaart path), so the shader is untouched. The four BC dots sit at y=566, well below.
+W.append(dict(id='bc0_cover', type='mediaart', x=270, y=175, w=120, h=120, z=6, radius=6,
+              showWhen=P0 + '&media'))                                   # square cover, centred x=330
+text('bc0_title', CW(PW), 305, PW, 'w_title', '{{mediaTitle}}', align='center', showWhen=P0, offsetY=2, z=7)
+text('bc0_lyric', CW(PW), 357, PW, 'w_label', '{{mediaLyric:12}}', align='center', showWhen=P0, offsetY=2, rate=240, z=7)
+W.append(dict(id='bc0_prog', type='mcprog', x=225, y=415, w=170, h=12, z=6, showWhen=P0))  # bar x225..395
+text('bc0_time', 400, 403, 80, 'w_label', '{{mediaElapsed}}', color='dim', align='left', showWhen=P0, z=7)
 
 # page 1 - TRIP: this drive's live figures, all from the car's own data. Row label + value, centred as a pair.
 text('bc1_head', CW(PW), 168, PW, 'w_label', 'TRIP', color='dim', align='center', spacing=2, showWhen=P1)
