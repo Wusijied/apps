@@ -74,6 +74,13 @@ Besides its own code, the app ships with:
     Raslin777/Cluster-Github-Themes (g12-arrowhead-serif), CC-BY-4.0.
     https://github.com/Raslin777/Cluster-Github-Themes
 
+13. The Shak theme (the EVO race cluster: its layout, the six shaders evo, evobars, evbars, mpanel,
+    nline and shiftpills, the EVO/M fonts including the zoom bakes, the SHAK logo emblem, the "ring"
+    icon and the zoom and condition features it asks for) is ported from
+    ShakHybridLab/apps (the ShakTheme app, v0.24.8), MIT,
+    Copyright (c) 2026 bimmer-lab and shakzer. https://github.com/ShakHybridLab/apps
+    Ported by tools/port_shak_evo.py (idempotent).
+
 ----------------------------------------------------------------------------------------------
 MIT License (jsbaughman/apps Cluster Themes)
 

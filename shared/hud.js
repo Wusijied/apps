@@ -331,6 +331,7 @@ const PIXEL_BYTES = 16 * 1024 * 1024;   // cluster-render's pixel memory for eve
 const SHEET_AREA_FRAC = 4;       // the first sheet size limit: 1/4 of the target area (see the header)
 const TICK_MS = 50;              // 20 Hz: shift bar and gauges
 const TEXT_MS = 200;             // text re-draws at most 5 times a second (what BMW's own readouts do)
+const ZOOM_MS = 100;             // a scale number that grows (the Shak theme's magnifier): 10 pictures a second
 const TARGET_SIZES = { hud: [800, 480], panel: [1920, 720] };
 const MODE_KEY = { comfort: 'inComfort', sport: 'inSport', eco: 'inEco' };
 // a plug-in hybrid's eDrive mode (issue #31; the idea from FDX100's KurdBimmer Themes): its own theme when the driver
@@ -2033,6 +2034,47 @@ class HudApp {
         if (kind === 'battery') { const lim = set.item('reservePct') ? this.setting('reservePct') : 0, v = this._raw('hvSoc'); return isNum(lim) && lim > 0 && isNum(v) && v <= lim; }
         return false;
     }
+    /**
+     * The colour role and the visibility of a widget with a condition attribute ("*By", the Shak theme's):
+     * "tempBy" ("oil" / "coolant") paints it in the colour of that temperature's number, "lowWhen" ("fuel" /
+     * "battery") turns it the shift red while that is in reserve, "limitBy" the speed limit's ring, "iceBy" the
+     * ice alert, "launchBy" / "readyBy" the 0-100 timer and the launch cue, "accentBy" the drive mode's own
+     * colour, "tyreBy" a tyre's pressure, "evShareBy" the electric share's leaf, "nextBy" the next limit's small
+     * ring. Returns { role, hide }: "hide" true draws nothing.
+     */
+    _byState(w, now) {
+        let role = w.color || 'fg', hide = false;
+        const set = this.ctx.settings;
+        // a temperature in its own colours: blue while cold, green once warm, over the limit the shift red
+        if (w.tempBy && (w.tempBy === 'oil' || w.tempBy === 'coolant')) {
+            const v = this._raw(w.tempBy);
+            const coldKey = w.tempBy === 'oil' ? 'oilCold' : 'coolantCold';
+            const cold = set.item(coldKey) ? this.setting(coldKey) : 0;
+            if (isNum(v)) role = isNum(cold) && cold > 0 && v < cold ? VERDICT.COLD : VERDICT['SPOT ON'];
+            if (this._overLimit(w.tempBy)) role = Math.floor(now / WARN_FLASH_MS) % 2 === 0 ? 'hot' : 'dim';
+        }
+        if (w.lowWhen && this._lowNowShak(w.lowWhen)) role = 'hot';
+        // the drive mode's own colour for its name
+        if (w.accentBy) role = this._accentRole() || role;
+        // the launch cue: green while the car is ready for the 0-100 run
+        if (w.readyBy === true) role = VERDICT['SPOT ON'];
+        // a new best time: green
+        if (w.launchBy && this.runs.state !== 'run' && this.runs.best && this.runs.best[this.setting('units') === 'us' ? 'us' : 'metric']) role = VERDICT['SPOT ON'];
+        // the ice alert: the outside temperature in the cold blue
+        if (w.iceBy) {
+            const amb = this._raw('ambient'), below = set.item('iceBelow') ? this.setting('iceBelow') : 0;
+            if (isNum(amb) && isNum(below) && below > 0 && amb <= below) role = VERDICT.COLD;
+        }
+        // the electric share's leaf: only with a share to show
+        if (w.evShareBy) hide = !isNum(this._raw('evShare'));
+        return { role, hide };
+    }
+    /** The drive mode's own colour as a role, or null when the colours do not follow the mode. */
+    _accentRole() {
+        if (this.target !== 'panel' || !this.driveMode) return null;
+        const t = this.theme;
+        return t.accent || null;
+    }
     _redMarks(max) {
         const redFrom = Math.min(this.setting('redline'), max - 500) / max;
         return [redFrom, redFrom - 700 / max];
@@ -2052,6 +2094,25 @@ class HudApp {
         if (!this.driveMode) return null;
         if (this.driveVariant === 'individual') return SETUP.individual;
         return SETUP[this.driveMode === 'sport' && this.driveVariant === 'plus' ? 'sportplus' : this.driveMode];
+    }
+
+    /**
+     * The zone of the scale label's bar now, 0 normal, 1 orange, 2 red (the Shak theme's bands): the rev counter's
+     * own red/orange marks, or the speed zone (the setting "speedZone"). 0 without data.
+     */
+    _zoneOfShak(kind, rpmMax) {
+        if (kind === 'rpm') return this._zoneRevShak(rpmMax || 7000);
+        return this._zoneSpeedShak();
+    }
+
+    /**
+     * The zoom level of a scale number, 0..2: 0 the normal bake, 1 "nearMid", 2 "nearFont" (the bigger one).
+     * A number grows when the bar has reached its step: "zoomAlways" grows it at every step, otherwise only while
+     * the bar is in its zone. The change is eased, so it does not jump.
+     */
+    _zoomLevelShak(w, here, now) {
+        const sz = this._easeShak(w.id + 'z', here && (w.zoomAlways === true || this._zoneOfShak(w.near[0], w.rpmMax) > 0) ? 1 : 0, now);
+        return sz < 0.12 ? 0 : sz < 0.6 && w.nearMid ? 1 : 2;
     }
 
     /** {{token}} -> display text. */
@@ -2589,6 +2650,12 @@ class HudApp {
         else if (w.type === 'icon' && w.icon === 'carTop') this._blit(x, null, paintCarTop(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'carXray') this._blit(x, null, paintCarXray(w.w, w.h));
         else if (w.type === 'icon' && w.icon === 'hexaPanel') this._blit(x, null, paintHexaPanel(w.w, w.h, w.pts.map((p) => [p[0] - w.x, p[1] - w.y])));
+        else if (w.type === 'icon' && (w.tempBy || w.lowWhen || w.accentBy || w.readyBy || w.launchBy || w.iceBy || w.evShareBy)) {
+            // an icon with a condition attribute: its first paint uses the condition's colour and visibility
+            // (the tick keeps it up to date)
+            const bs = this._byState(w, Date.now());
+            this._blit(x, null, bs.hide ? Buffer.alloc(w.w * w.h * 4, 0) : paintIcon(w.icon, w.w, w.h, color(t, bs.role)));
+        }
         else if (w.type === 'icon') this._blit(x, null, paintIcon(w.icon, w.w, w.h, color(t, w.color || 'fg')));
         if (w.type === 'evo') {
             const path = (P, f) => [[P[0], P[1], P[2], P[3] * Math.PI / 180], [P[4], P[5], f, P[6] || 1]];
@@ -2623,6 +2690,7 @@ class HudApp {
             c.uniform(ref, 'u_bx', w.bar || [w.x, w.x + w.w]);
             c.uniform(ref, 'u_ry', [0, 0, 0, 0]); c.uniform(ref, 'u_lvl', [0, 0, 0, 0]);
             c.uniform(ref, 'u_rz', [0, 0, 0, 0]); c.uniform(ref, 'u_tone', [0, 0, 0, 0]);
+            c.uniform(ref, 'u_div', [isNum(w.div) ? w.div : 2]);   // the marks cut each bar in this many parts
             c.uniform(ref, 'u_seg', [isNum(w.seg) ? w.seg : 24]); c.uniform(ref, 'u_mode', [w.mode === 'tyres' ? 1 : 0]);
             c.uniform(ref, 'u_wh', [1, 1, 1, 1]);
         } else if (w.type === 'shiftlight') {
@@ -3652,8 +3720,19 @@ class HudApp {
             x.c.uniform(x.ref, 'u_text', this._atlasCodes(x, s), { type: 'vec4' });
         } else if (w.type === 'nav') this._navUpdate(x, now, force);
         else if (w.type === 'garland') this._garlandTick(x, now);
+        else if (w.type === 'icon' && (w.tempBy || w.lowWhen || w.accentBy || w.readyBy || w.launchBy || w.iceBy || w.evShareBy)) {
+            // an icon with a condition attribute (the Shak theme's): repainted when its colour or its visibility
+            // changes (a temperature icon blue while cold, the fuel icon red in reserve, the leaf only with a share)
+            if (!force && now - x.lastPaint < TEXT_MS) return;
+            const bs = this._byState(w, now);
+            const key = bs.role + '|' + (bs.hide ? 1 : 0);
+            if (!force && key === x.last) return;
+            x.last = key; x.lastPaint = now;
+            this._blitDiff(x, bs.hide ? Buffer.alloc(w.w * w.h * 4, 0) : paintIcon(w.icon, w.w, w.h, color(this.theme, bs.role)));
+        }
         else if (w.type === 'text') {
-            if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
+            // a scale number that grows (the Shak theme's magnifier) is repainted more often, so the zoom is smooth
+            if (!force && now - x.lastPaint < (w.nearFont ? ZOOM_MS : (w.rate || TEXT_MS))) return;
             let s = smartTemps.hidden(this, w) || !this._shownNow(w) ? '' : this._resolve(w.text);
             let role = w.color || 'fg';
             if (w.colorBy === 'verdict' && this.score.last) role = VERDICT[this.score.last.verdict] || role;
@@ -3669,13 +3748,34 @@ class HudApp {
             // over its warning limit: the value flashes in the shift red
             // ("warnFlash": false: not on a tile that turns red itself, the Dyno theme's)
             if (w.warnFlash !== false && this._warning(w) && Math.floor(now / WARN_FLASH_MS) % 2 === 0) role = 'hot';
-            const key = s + '|' + role;
+            // the Shak theme's condition attributes ("tempBy", "lowWhen", "accentBy", "readyBy", "launchBy", "iceBy")
+            if (w.tempBy || w.lowWhen || w.accentBy || w.readyBy || w.launchBy || w.iceBy || w.evShareBy) {
+                const bs = this._byState(w, now);
+                role = bs.role;
+                if (bs.hide) s = '';
+            }
+            // the scale number under the needle grows to its bigger bake ("nearFont" / "nearMid", "zoomAlways"):
+            // the Shak theme's magnifier effect, owner 23 Nov 2026. The paint rate follows it (ZOOM_MS above).
+            let lvl = 0;
+            if (w.nearFont && w.near) lvl = this._zoomLevelShak(w, this._nearMark(w.near[0]) === w.near[1], now);
+            const key = s + '|' + role + '|' + lvl;
             if (!force && key === x.last) return;
             x.last = key; x.lastPaint = now;
             // "fit": smaller fonts to fall back on when the text is wider than the box (a readout slot showing a
             // longer value than its default) or has a character the font lacks (Retro's seven-segment digits have no
             // letters, + or °), on the same baseline
-            let font = w.font, offsetY = w.offsetY || 0;
+            let font = lvl === 2 ? w.nearFont : lvl === 1 ? w.nearMid : w.font, offsetY = w.offsetY || 0, shiftX = 0;
+            // "grow" [left, top, right, bottom]: the box grown for the zoomed digits. The normal digits keep the
+            // nominal box's edges (the alignment names them), the bigger ones sit on the same line, centred in the
+            // nominal height.
+            if (w.grow) {
+                const gr = w.grow, hNom = w.h - gr[1] - gr[3];
+                if (lvl > 0) offsetY = gr[1] + Math.round((hNom - textRaster.loadFont(font).metrics.cellHeight) / 2);
+                else {
+                    offsetY = gr[1];
+                    shiftX = w.align === 'right' ? -gr[2] : w.align === 'left' ? gr[0] : Math.round((gr[0] - gr[2]) / 2);
+                }
+            }
             // "ellipsis": a longer text (a song title) is cut to fit, ending in ...
             if (w.ellipsis && textRaster.measure(s, font, w.spacing) > w.w) {
                 let t = s;
@@ -3689,7 +3789,7 @@ class HudApp {
                 font = f;
             }
             const buf = textRaster.drawText(w.w, w.h, s, {
-                font, offsetY, color: color(this.theme, role), align: w.align, spacing: w.spacing,
+                font, offsetY, shiftX, color: color(this.theme, role), align: w.align, spacing: w.spacing,
                 color2: w.color2 && role !== 'hot' ? color(this.theme, w.color2) : null,
                 glow: w.glow ? this.theme.glow : 0,
             });

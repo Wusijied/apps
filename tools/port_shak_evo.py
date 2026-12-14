@@ -32,7 +32,9 @@ def ins_once(src, anchor, addition, where='before', label=''):
 note('== resources ==')
 os.makedirs(os.path.join(HUD, 'emblems'), exist_ok=True)
 # fonts (only the ones missing locally; keep local copies of shared names)
-for f in ['e_big','e_gear','e_mode','e_rnum','e_snum','e_speed','e_unit','e_val','m_name','mode']:
+# the zoom bakes too: the Shak scale numbers grow to a bigger bake when the needle reaches them
+for f in ['e_big','e_gear','e_mode','e_rnum','e_snum','e_speed','e_unit','e_val','m_name','mode',
+          'e_rnum_z','e_rnum_m','e_snum_z','e_snum_m']:
     dst = os.path.join(HUD, 'fonts', f + '.json')
     if not os.path.exists(dst):
         shutil.copy(os.path.join(SAK, 'apps/shaktheme/hud/fonts', f + '.json'), dst)
@@ -42,11 +44,16 @@ shutil.copy(os.path.join(SAK, 'apps/shaktheme/hud/emblems/shak.json'),
             os.path.join(HUD, 'emblems', 'shak.json'))
 note('  emblem shak.json')
 # layout + preview -> name it "shak" in this app
-shutil.copy(os.path.join(SAK, 'apps/shaktheme/hud/layouts/evo.json'),
-            os.path.join(HUD, 'layouts', 'shak.json'))
+# (the layout is not overwritten when it already exists: ours has been changed since the port)
+layout_dst = os.path.join(HUD, 'layouts', 'shak.json')
+if os.path.exists(layout_dst):
+    note('  layout shak.json kept (changed since the port)')
+else:
+    shutil.copy(os.path.join(SAK, 'apps/shaktheme/hud/layouts/evo.json'), layout_dst)
+    note('  layout shak.json')
 shutil.copy(os.path.join(SAK, 'apps/shaktheme/hud/previews/evo.json'),
             os.path.join(HUD, 'previews', 'shak.json'))
-note('  layout/preview shak.json')
+note('  preview shak.json')
 # helper modules
 shutil.copy(os.path.join(SAK, 'shared/emblems.js'), os.path.join(SHARED, 'emblems.js'))
 note('  shared/emblems.js')
@@ -128,7 +135,7 @@ if 'function rect(px, py, cx, cy, hx, hy)' not in s:
 # new icons
 shak_icons = read(os.path.join(SAK, 'shared/icons.js'))
 icon_names = ['oilPour','tempOut','tempWave','battBolt','fuelPump','fuelBolt','battery','cam',
-              'snow','warn','leaf','stopwatch','flag','signDisc','signRing']
+              'snow','warn','leaf','stopwatch','flag','signDisc','signRing','ring']
 add = ''
 for name in icon_names:
     m = re.search(r'^    ' + name + r': \(x, y\) => (?:.*\n)*?(?=^    [a-zA-Z]+: |\n\};)', shak_icons, re.M)

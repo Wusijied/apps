@@ -75,7 +75,7 @@ function mask(boxW, boxH, text, opts) {
     const spacing = opts.spacing || 0;
     const out = Buffer.alloc(boxW * boxH, 0);
     const width = measure(text, opts.font, spacing);
-    let pen = (opts.x || 0) + (opts.align === 'right' ? boxW - width : opts.align === 'center' ? Math.round((boxW - width) / 2) : 0);
+    let pen = (opts.x || 0) + (opts.shiftX || 0) + (opts.align === 'right' ? boxW - width : opts.align === 'center' ? Math.round((boxW - width) / 2) : 0);
     const offY = opts.offsetY || 0;
     for (const ch of String(text)) {
         const g = glyphOf(font, ch);

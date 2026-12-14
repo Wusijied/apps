@@ -88,6 +88,8 @@ const ICONS = {
     },
     signDisc: (x, y) => disc(x, y, 0.5, 0.5, 0.44),     // the white inside of the speed limit sign, under its ring (hud.js _paintLimitSign)
     signRing: (x, y) => ring(x, y, 0.5, 0.5, 0.45) - 0.05,   // the sign's red ring: a tenth of its width, as a road sign's (the plain "ring" is thicker)
+    // the plain ring (the Shak theme's speed-limit sign and the danger alert's): the sign's ring, but thicker
+    ring: (x, y) => ring(x, y, 0.5, 0.5, 0.435) - 0.065,
     // the ice alert: a snowflake (three arms through the middle, a V on each end)
     gauge: (x, y) => Math.min(arc(x, y, 0.5, 0.55, 0.36, -0.75 * Math.PI, 0.75 * Math.PI) - 0.045, seg(x, y, 0.5, 0.55, 0.7, 0.36) - 0.045, disc(x, y, 0.5, 0.55, 0.07)),
     shock: (x, y) => Math.min(seg(x, y, 0.24, 0.78, 0.5, 0.52) - 0.11, seg(x, y, 0.5, 0.52, 0.78, 0.24) - 0.035, seg(x, y, 0.14, 0.88, 0.2, 0.82) - 0.05, seg(x, y, 0.8, 0.22, 0.86, 0.16) - 0.05),

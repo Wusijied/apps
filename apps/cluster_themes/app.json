@@ -2,7 +2,7 @@
   "id": "cluster_themes",
   "title": "Cluster Themes",
   "description": "Redraws the instrument cluster with ID8 Sport, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon, Shak (EVO)",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -2333,6 +2333,71 @@
       "label": "Shift light flashes from (rpm)",
       "type": "number",
       "default": 5500
+    },
+    {
+      "key": "oilCold",
+      "label": "Oil temperature: blue below (°C)",
+      "type": "number",
+      "unit": "°C",
+      "default": 75,
+      "steps": [
+        0,
+        50,
+        60,
+        70,
+        75,
+        80,
+        85,
+        90
+      ]
+    },
+    {
+      "key": "coolantCold",
+      "label": "Coolant temperature: blue below (°C)",
+      "type": "number",
+      "unit": "°C",
+      "default": 70,
+      "steps": [
+        0,
+        50,
+        60,
+        70,
+        75,
+        80,
+        85
+      ]
+    },
+    {
+      "key": "tyreLow",
+      "label": "Tyres: yellow below (red 0.4 bar lower)",
+      "type": "number",
+      "unit": "bar",
+      "default": 2.0,
+      "steps": [
+        0,
+        1.8,
+        1.9,
+        2.0,
+        2.1,
+        2.2,
+        2.3,
+        2.4
+      ]
+    },
+    {
+      "key": "iceBelow",
+      "label": "Ice alert: snowflake below (0 = never)",
+      "type": "number",
+      "unit": "°C",
+      "default": 3,
+      "steps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
     }
   ],
   "config": {
