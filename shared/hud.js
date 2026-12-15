@@ -444,42 +444,113 @@ function unknownAlbum(v) { return /^(?:unknown\s+album|album\s+unknown|未知专
 function clockOf(sec) { const t = Math.max(0, Math.floor(sec)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }   // its speed scale: 0..200 mph by 20, 0..330 km/h by 30 (linear)
 
 /**
- * Mclassic's now-playing panel — the owner's real-car look of a big cover warped into the right
- * "sail" with a smaller square cover, two lyric lines, the song name and a progress bar. Everything
- * is painted here as plain RGBA pixels on ordinary image layers (the same car-proven path as
- * "mediaart"), so no shader sampler2D / RGBA8 asset binding is needed. Three painters:
- *   paintMcSail  — the big arc-shaped background: the cover warped into the boomerang's crescent.
- *   paintMcBar   — the progress bar: a dim track and a bright amber filled portion to `frac`.
+ * Mclassic's now-playing panel — everything is painted here as plain RGBA pixels on ordinary image
+ * layers (the same car-proven path as "mediaart"), so no shader sampler2D / RGBA8 binding is needed.
+ * Painters:
+ *   paintMcSail — the soft background: the square cover enlarged, MODESTLY blurred and dimmed, then
+ *                 cut by an (unblurred) alpha mask into a BENT BAND between two crisp arcs, traced from
+ *                 the owner's hand-drawn outline. LEFT arc hugs the rev counter's outer rim with a
+ *                 ≥16 px clean black gap so the tacho is never touched; RIGHT arc bulges outward. Both
+ *                 ends stay open with a short fade. Narrow feather keeps the arcs visibly curved — an
+ *                 earlier huge blur + wide feather smeared the shape into a rectangular fog over the dial.
+ *                 White lyric / title read on top.
+ *   paintMcBar  — the progress bar: a dim track and a bright amber filled portion to `frac`.
  * Both write straight (non-premultiplied) RGBA into a w*h*4 buffer, like CoverArt.thumbnail does.
  */
-function paintMcSail(cover, w, h) {
-    const out = Buffer.alloc(w * h * 4, 0);
-    if (!cover || !cover.data) return out;
-    const src = cover.data, sw = cover.width, sh = cover.height;
-    // The right "sail": album art fills a panel whose right edge is a bow (the M boomerang's white
-    // arc in the photo), pulled in at the top and bottom. The art is washed cool and dim so white
-    // type reads on top of it, and a bright hairline traces the bowed edge.
+
+// The right boomerang's OUTER edge, mirrored from the shader (KR = vec4(493.669,-0.16594,0.67006,63.858),
+// ER = 325.28). The rev band occupies mirrored x in [xo-hw-14, I.x+8] with xo=R.x-3.05 and
+// hw = 14 + 13*sstep(300,130,y); its OUTER edge (closest to the screen's right side) is therefore
+// screen x = 1920 - (R.x - 3.05 - hw - 14). Everything to the LEFT of that is tachometer (red arc,
+// white rim, carbon band, ticks); the music panel lives to its RIGHT. Returning this line lets the wash
+// start beside the tacho, never over it — the owner explicitly asked the background not to cover it.
+// (Earlier versions used the INNER rim KI/EI ~ x1343 or the bare R.x ~ x1427, both still inside the band.)
+function _mcRevOuterX(y) {
+    const d = y - 325.28, q = Math.sqrt(d * d + 63.858 * 63.858);
+    const rx = 493.669 - 0.16594 * d + 0.67006 * (q - 63.858);
+    const hw = 14 + 13 * Math.min(1, Math.max(0, (300 - y) / 170)); // sstep(300,130,y)
+    return 1920 - (rx - 3.05 - hw - 14);
+}
+
+// Separable box blur on a Float32 w*h*3 image; two passes approximate a Gaussian. Clamped edges.
+function _mcBoxBlur(src, w, h, r) {
+    const tmp = new Float32Array(src.length), dst = new Float32Array(src.length);
+    const inv = 1 / (2 * r + 1);
     for (let y = 0; y < h; y++) {
-        const v = y / (h - 1);
-        const bow = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.85)), 0.75);  // 0 at ends, 1 in the middle
-        const xo = 0.80 + 0.20 * bow;      // bowed right edge
+        for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (let k = -r; k <= r; k++) sum += src[(y * w + Math.min(w - 1, Math.max(0, k))) * 3 + c];
+            for (let x = 0; x < w; x++) {
+                tmp[(y * w + x) * 3 + c] = sum * inv;
+                const add = Math.min(w - 1, x + r + 1), sub = Math.max(0, x - r);
+                sum += src[(y * w + add) * 3 + c] - src[(y * w + sub) * 3 + c];
+            }
+        }
+    }
+    for (let x = 0; x < w; x++) {
+        for (let c = 0; c < 3; c++) {
+            let sum = 0;
+            for (let k = -r; k <= r; k++) sum += tmp[(Math.min(h - 1, Math.max(0, k)) * w + x) * 3 + c];
+            for (let y = 0; y < h; y++) {
+                dst[(y * w + x) * 3 + c] = sum * inv;
+                const add = Math.min(h - 1, y + r + 1), sub = Math.max(0, y - r);
+                sum += tmp[(add * w + x) * 3 + c] - tmp[(sub * w + x) * 3 + c];
+            }
+        }
+    }
+    return dst;
+}
+
+function paintMcSail(cover, w, h, gx, gy) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    if (!cover || !cover.data || w < 2 || h < 2) return out;
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    if (!sw || !sh) return out;
+    gx = gx || 0; gy = gy || 0;
+    // cover-fit: scale the square art to FILL w*h (crop the overflow), centered — no distortion.
+    const scale = Math.max(w / sw, h / sh);
+    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
+    const img = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+        const sy0 = Math.round((y - oy) / scale);
         for (let x = 0; x < w; x++) {
-            const u = x / (w - 1);
-            if (u > xo) continue;
-            const q = (y * w + x) * 4;
-            // stretch the square cover across the panel, cropping to its middle band vertically
-            const sxp = Math.max(0, Math.min(sw - 1, Math.round(u * (sw - 1))));
-            const syp = Math.max(0, Math.min(sh - 1, Math.round((0.12 + 0.76 * v) * (sh - 1))));
-            const sp = (syp * sw + sxp) * 4;
-            out[q]     = Math.round(src[sp]     * 0.66);
-            out[q + 1] = Math.round(src[sp + 1] * 0.70);
-            out[q + 2] = Math.round(src[sp + 2] * 0.82);
-            // bright hairline along the bowed edge, soft fade at the four sides
-            const edge = xo - u;
-            const line = edge < 0.006 && v > 0.04 && v < 0.96 ? 1 : 0;
-            const ea = Math.min(1, u / 0.04, v / 0.05, (1 - v) / 0.05);
-            out[q + 3] = Math.round(255 * Math.max(0, Math.min(1, ea)));
-            if (line) { out[q] = 236; out[q + 1] = 242; out[q + 2] = 250; }
+            const sx0 = Math.round((x - ox) / scale);
+            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
+            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
+            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
+        }
+    }
+    // Blur the ART only — a moderate radius keeps the cover soft, but a small radius is essential:
+    // a huge blur used to smear the wash over the tacho and hide the arc silhouette. The shape itself
+    // is cut by the alpha mask below, which is NOT blurred, so the two arcs stay crisp.
+    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));   // ≈11 px instead of the old ≈39
+    let blur = _mcBoxBlur(img, w, h, r);
+    blur = _mcBoxBlur(blur, w, h, r);
+    // Crescent BAND between two arcs, traced from the owner's hand-drawn outline (screen px):
+    //   left  — follows the rev counter's outer rim (measured x≈1420 top / 1464 mid / 1365 bottom);
+    //   right — convex arc (≈1675 top / 1775 mid / 1670 bottom).
+    // Both edges are cut by a NARROW feather so the arcs are visibly curved, not a rectangular fog.
+    // A clean black gap (≥16 px) is kept to the right of the whole tacho so the wash never touches it.
+    const right = gx + w;                       // widget right edge in screen px
+    for (let y = 0; y < h; y++) {
+        const sy = gy + y;                      // screen y of this row
+        const vy = (y + 0.5) / h;               // 0 top .. 1 bottom within the band
+        // left arc: clear of the whole rev band's outer edge by 16 px — leaves a visible black gap
+        const inner = _mcRevOuterX(sy) + 16;
+        // right arc: convex outward, matching the owner's line (top≈1684, mid≈1774, bottom≈1675)
+        const lip = (right - 96) + 6 * vy + 90 * Math.sin(Math.PI * Math.min(1, Math.max(0, vy)));
+        // soft fade at the two open ends; bottom clears the "1/min x1000" label along the dial base
+        const endFade = Math.min(1, vy / 0.05, (1 - vy) / 0.12);
+        for (let x = 0; x < w; x++) {
+            const sx = gx + x, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            if (sx < inner || sx > lip) continue;
+            // narrow feather (9 px) so the arc silhouette reads clearly instead of a soft rectangle
+            const fx = Math.min(1, (sx - inner) / 9, (lip - sx) / 11);
+            const mask = Math.max(0, Math.min(1, fx)) * Math.min(1, endFade);
+            out[q]     = Math.round(blur[p]     * 0.62);
+            out[q + 1] = Math.round(blur[p + 1] * 0.66);
+            out[q + 2] = Math.round(blur[p + 2] * 0.78);
+            out[q + 3] = Math.round(255 * mask * 0.82);
         }
     }
     return out;
@@ -3848,12 +3919,12 @@ class HudApp {
             }
             this._blitDiff(x, pixels);
         } else if (w.type === 'mcover') {
-            // Mclassic now-playing: the cover warped into the right sail. Repaints only when the
-            // cover or its visibility changes (same trigger as mediaart), not on every tick.
+            // Mclassic now-playing: the enlarged + blurred cover wash behind the music card.
+            // Repaints only when the cover or its visibility changes (same trigger as mediaart).
             const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
             if (!force && x.last === key) return;
             x.last = key;
-            const pixels = visible ? paintMcSail(this.mediaCover, w.w, w.h) : Buffer.alloc(w.w * w.h * 4, 0);
+            const pixels = visible ? paintMcSail(this.mediaCover, w.w, w.h, w.x, w.y) : Buffer.alloc(w.w * w.h * 4, 0);
             this._blitDiff(x, pixels);
         } else if (w.type === 'mcprog') {
             // Mclassic now-playing progress track: the amber fill advances with the song's fraction.

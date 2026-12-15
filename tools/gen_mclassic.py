@@ -139,15 +139,22 @@ for t, cx, cy in [("{{tyreT:FL}}\u00b0C", 205, 350), ("{{tyreT:FR}}\u00b0C", 439
 #      fills the km/h value beside static 0 / 50 / 100 scale ticks, as on the car. ----
 P0 = "bcPage:mclassic:0"; P1 = "bcPage:mclassic:1"; P2 = "bcPage:mclassic:2"
 
-# page 0 — NOW PLAYING: a compact music card CENTRED in the right wing panel. The owner asked to drop
-#      the big curved cover background, so the square cover heads a left-aligned column of the scrolling
-#      lyric and the song name, with a progress bar and its elapsed time beneath. The whole column shares
-#      a left edge of x=1485 so it sits centred in the ~1450..1790 panel (no longer hugging the rev counter).
-#      The lyric box is 320 px wide because CJK fallback draws each Han glyph 26 px wide in m_badge — a
-#      10-char line like "结局平躺下来 看谁厉害" is ~265 px and overflowed the old 240 px box (the overlap).
-#      Rows, by TOP edge: cover 240..360, lyric 368..398, song 403..433 (all above the y=442 page dots),
-#      progress 448..460 with elapsed time to its right. Everything is painted on ordinary image layers
-#      (the car-proven mediaart path), so no shader sampler / texture binding is involved.
+# page 0 — NOW PLAYING: a compact music card CENTRED in the right wing panel, now over a soft cover
+#      background. The square cover heads a left-aligned column of the scrolling lyric and the song name,
+#      with a progress bar and its elapsed time beneath. The whole column shares a left edge of x=1485 so
+#      it sits centred in the ~1450..1790 panel. The lyric box is 320 px wide because CJK fallback draws
+#      each Han glyph 26 px wide in m_badge — a 10-char line like "结局平躺下来 看谁厉害" is ~265 px and
+#      overflowed the old 240 px box. Rows, by TOP edge: cover 240..360, lyric 368..398, song 403..433
+#      (above the y=442 page dots), progress 448..460 with elapsed time to its right.
+#      The cover background (mcover) fills the WHOLE right-wing crescent ("half-moon"): the album art
+#      is enlarged, blurred and dimmed, then clipped in paintMcSail to the wedge JUST inside the red
+#      boomerang arc (left edge = shader KI/edge mirrored to screen px), bulging to the outer lip at
+#      x=1780 (short of the corner oil/temp gauge) and tapering to nothing at the top/bottom tips. So
+#      the wash covers the entire moon, not just a rectangle behind the square cover — like the owner's
+#      real-car photo where the "Jay Chou" art fills the crescent. It sits at z=5 (below cover z=6 /
+#      text z=7) and only shows while a track plays. Everything is painted on ordinary image layers
+#      (the car-proven mediaart path): no shader sampler / texture binding.
+add(dict(type="mcover", x=1270, y=130, w=510, h=520, z=5, conn=1, showWhen=P0 + "&media"))
 add(dict(type="mediaart", x=1485, y=250, w=120, h=120, z=6, conn=1,
          radius=6, showWhen=P0 + "&media"))
 text(1645, 393, 320, 30, "{{mediaLyric}}", "m_badge", "fg", "left", conn=1, showWhen=P0, z=7)
