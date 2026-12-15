@@ -501,34 +501,46 @@ function _mcBoxBlur(src, w, h, r) {
     return dst;
 }
 
-// The owner drew the exact outline on a real-car photo. After calibrating the photo against the known
-// screen position of the square cover, his line maps to screen px as below. RIGHT_EDGE = the drawn right
-// boundary as [screenY, screenX] (starts on the panel's top rim, bulges right, returns left at the base).
-// TOP_EDGE = the panel's top rim the wash must not cross, as [screenX, screenY] (a downward arc).
-// A piecewise-linear lookup reproduces his hand-drawn curve faithfully — an analytic sine arc was too
-// wide at the top and let the flat widget roof spill over the rim (the bug he reported).
+// Calibrated from the owner's real-car photo against the square cover's known screen box (x1485-1605,
+// y250-370). The owner's yellow sketch only signalled that the right edge should be an ARC, not a
+// literal path to trace — so RIGHT_EDGE is one clean, full convex arc as [screenY, screenX]: it starts
+// at the panel's top-right rim (x1815), bows gently right through the middle, and sweeps smoothly down
+// to (x1694,y655). TOP_EDGE is the panel's blue/white top rim as [screenX, screenY]: a shallow arc from
+// (1270,126) that bends down to meet the right edge at (1815,261). The wash stays below this line and
+// left of the right edge, so the top-right corner is filled right up to where the two curves meet.
+// The old table had two defects the owner reported: its right edge was only ~x1780 (widget roof), leaving
+// the top-right corner empty, and its top rim陡降 to (1780,312), cutting a wedge off the top. Both are
+// fixed here. We interpolate the control points with a Hermite spline (C1-continuous) instead of plain
+// linear segments — linear interpolation produced visible kinks ("歪七八扭"); the spline is smooth.
 const MC_RIGHT_EDGE = [
-    [134,1573],[140,1598],[152,1630],[182,1687],[212,1718],[242,1749],[272,1770],[302,1778],
-    [332,1778],[362,1774],[392,1762],[422,1753],[452,1747],[482,1739],[512,1731],[542,1714],[572,1698]
+    [130,1815],[148,1815],[166,1815],[184,1815],[202,1815],[220,1815],[238,1815],[256,1814.8],
+    [274,1811.8],[292,1808.7],[310,1805.5],[328,1802.2],[346,1798.6],[364,1794.9],[382,1790.8],[400,1786.5],
+    [418,1781.9],[436,1776.9],[454,1771.5],[472,1765.9],[490,1759.9],[508,1753.5],[526,1746.9],[544,1740],
+    [562,1732.8],[580,1725.4],[598,1717.9],[616,1710.3],[634,1702.6],[652,1695.2],[655,1694]
 ];
-const MC_TOP_EDGE = [[1470,120],[1573,134],[1630,152],[1687,182],[1770,300],[1780,312]];
-// Lookup helpers: given screen y (right edge) or screen x (top edge), linearly interpolate the table.
-function _mcRightAt(y) {
-    const t = MC_RIGHT_EDGE;
-    if (y <= t[0][0]) return t[0][1];
-    for (let i = 0; i + 1 < t.length; i++) {
-        if (y <= t[i + 1][0]) { const k = (y - t[i][0]) / (t[i + 1][0] - t[i][0]); return t[i][1] + k * (t[i + 1][1] - t[i][1]); }
-    }
-    return t[t.length - 1][1];
+const MC_TOP_EDGE = [
+    [1270,126],[1387,127],[1514,131],[1577,138],[1640,156],[1703,186],[1766,234],[1815,261],[1830,270]
+];
+// Cubic Hermite interpolation over a monotone [t,v] control table. Slopes are central differences, so
+// the curve passes through every control point with continuous first derivative — no piecewise kinks.
+function _mcSplineAt(t, tbl) {
+    const n = tbl.length;
+    if (t <= tbl[0][0]) return tbl[0][1];
+    if (t >= tbl[n - 1][0]) return tbl[n - 1][1];
+    let i = 0;
+    while (i < n - 2 && t > tbl[i + 1][0]) i++;
+    const a = tbl[i], b = tbl[i + 1];
+    const p = tbl[Math.max(0, i - 1)], q = tbl[Math.min(n - 1, i + 2)];
+    const ma = (b[1] - p[1]) / (b[0] - p[0]);
+    const mb = (q[1] - a[1]) / (q[0] - a[0]);
+    const dt = b[0] - a[0], u = (t - a[0]) / dt, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * dt * ma
+         + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * dt * mb;
 }
+function _mcRightAt(y) { return _mcSplineAt(y, MC_RIGHT_EDGE); }
 function _mcTopAt(x) {
-    const t = MC_TOP_EDGE;
-    if (x < t[0][0]) return -Infinity;          // left of the rim: the rev band / inner arc governs
-    if (x >= t[t.length - 1][0]) return t[t.length - 1][1];
-    for (let i = 0; i + 1 < t.length; i++) {
-        if (x <= t[i + 1][0]) { const k = (x - t[i][0]) / (t[i + 1][0] - t[i][0]); return t[i][1] + k * (t[i + 1][1] - t[i][1]); }
-    }
-    return -Infinity;
+    if (x < MC_TOP_EDGE[0][0]) return -Infinity;  // left of the rim: the rev band / inner arc governs
+    return _mcSplineAt(x, MC_TOP_EDGE);
 }
 function paintMcSail(cover, w, h, gx, gy) {
     const out = Buffer.alloc(w * h * 4, 0);

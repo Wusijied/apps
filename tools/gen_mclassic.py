@@ -72,7 +72,7 @@ def add(d):
 # l/100km, km/h, 10 / 20 / 50 / 100 and the tyre labels truncated. Keep every text box tall
 # enough; `cy` stays the glyphs' top-to-bottom centre, the box grows symmetrically about it.
 CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_tiny": 32,
-         "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
+         "m_val": 42, "m_mid": 40, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
 
 
 def text(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
@@ -154,11 +154,15 @@ P0 = "bcPage:mclassic:0"; P1 = "bcPage:mclassic:1"; P2 = "bcPage:mclassic:2"
 #      real-car photo where the "Jay Chou" art fills the crescent. It sits at z=5 (below cover z=6 /
 #      text z=7) and only shows while a track plays. Everything is painted on ordinary image layers
 #      (the car-proven mediaart path): no shader sampler / texture binding.
-add(dict(type="mcover", x=1270, y=130, w=510, h=520, z=5, conn=1, showWhen=P0 + "&media"))
+add(dict(type="mcover", x=1270, y=130, w=560, h=520, z=5, conn=1, showWhen=P0 + "&media"))
 add(dict(type="mediaart", x=1485, y=250, w=120, h=120, z=6, conn=1,
          radius=6, showWhen=P0 + "&media"))
-text(1645, 393, 320, 30, "{{mediaLyric}}", "m_badge", "fg", "left", conn=1, showWhen=P0, z=7)
-text(1645, 428, 320, 30, "{{mediaTitle}}", "m_badge", "fg", "left", conn=1, showWhen=P0, z=7)
+# Lyric enlarged + glowing so it reads clearly over the busy blurred cover (owner 16 Dec 2026).
+# m_mid is size 34 (vs m_badge 26): CJK glyphs scale with the font size, so the line grows ~31%.
+# glow=1 uses the theme's glow (0.4 here; mclassic has no other glowing widget). Both boxes widened
+# and the title nudged down so the taller lyric row never overlaps it.
+text(1645, 394, 340, 42, "{{mediaLyric}}", "m_mid", "fg", "left", conn=1, showWhen=P0, z=7, glow=1)
+text(1645, 431, 320, 30, "{{mediaTitle}}", "m_badge", "fg", "left", conn=1, showWhen=P0, z=7)
 add(dict(type="mcprog", x=1485, y=458, w=200, h=12, z=6, conn=1, showWhen=P0))
 text(1710, 456, 60, 34, "{{mediaElapsed}}", "m_tiny", "dim", "right", conn=1, showWhen=P0, z=7)
 # no track yet: keep a small hint so the card is not an empty box (mutually exclusive with the lyric)

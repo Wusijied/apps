@@ -67,7 +67,7 @@ const THEMES = {
     mclassic: {
         name: 'M Classic',
         fg: [245, 246, 248, 255], dim: [150, 156, 166, 255], track: [70, 74, 82, 255], arc: [216, 31, 42, 255],
-        glow: 0, stripe: false,
+        glow: 0.4, stripe: false,
         bar: { low: [216, 31, 42], mid: [216, 31, 42], high: [255, 42, 42], midAt: 'shift' },
         rev: { from: [216, 31, 42], to: [216, 31, 42] },
         bg: [0, 0, 0, 255], panel: [0, 0, 0, 255], line: [196, 200, 208, 255], head: [230, 232, 236, 255],
