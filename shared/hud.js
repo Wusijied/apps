@@ -501,6 +501,35 @@ function _mcBoxBlur(src, w, h, r) {
     return dst;
 }
 
+// The owner drew the exact outline on a real-car photo. After calibrating the photo against the known
+// screen position of the square cover, his line maps to screen px as below. RIGHT_EDGE = the drawn right
+// boundary as [screenY, screenX] (starts on the panel's top rim, bulges right, returns left at the base).
+// TOP_EDGE = the panel's top rim the wash must not cross, as [screenX, screenY] (a downward arc).
+// A piecewise-linear lookup reproduces his hand-drawn curve faithfully — an analytic sine arc was too
+// wide at the top and let the flat widget roof spill over the rim (the bug he reported).
+const MC_RIGHT_EDGE = [
+    [134,1573],[140,1598],[152,1630],[182,1687],[212,1718],[242,1749],[272,1770],[302,1778],
+    [332,1778],[362,1774],[392,1762],[422,1753],[452,1747],[482,1739],[512,1731],[542,1714],[572,1698]
+];
+const MC_TOP_EDGE = [[1470,120],[1573,134],[1630,152],[1687,182],[1770,300],[1780,312]];
+// Lookup helpers: given screen y (right edge) or screen x (top edge), linearly interpolate the table.
+function _mcRightAt(y) {
+    const t = MC_RIGHT_EDGE;
+    if (y <= t[0][0]) return t[0][1];
+    for (let i = 0; i + 1 < t.length; i++) {
+        if (y <= t[i + 1][0]) { const k = (y - t[i][0]) / (t[i + 1][0] - t[i][0]); return t[i][1] + k * (t[i + 1][1] - t[i][1]); }
+    }
+    return t[t.length - 1][1];
+}
+function _mcTopAt(x) {
+    const t = MC_TOP_EDGE;
+    if (x < t[0][0]) return -Infinity;          // left of the rim: the rev band / inner arc governs
+    if (x >= t[t.length - 1][0]) return t[t.length - 1][1];
+    for (let i = 0; i + 1 < t.length; i++) {
+        if (x <= t[i + 1][0]) { const k = (x - t[i][0]) / (t[i + 1][0] - t[i][0]); return t[i][1] + k * (t[i + 1][1] - t[i][1]); }
+    }
+    return -Infinity;
+}
 function paintMcSail(cover, w, h, gx, gy) {
     const out = Buffer.alloc(w * h * 4, 0);
     if (!cover || !cover.data || w < 2 || h < 2) return out;
@@ -520,32 +549,27 @@ function paintMcSail(cover, w, h, gx, gy) {
             img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
         }
     }
-    // Blur the ART only — a moderate radius keeps the cover soft, but a small radius is essential:
-    // a huge blur used to smear the wash over the tacho and hide the arc silhouette. The shape itself
-    // is cut by the alpha mask below, which is NOT blurred, so the two arcs stay crisp.
-    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));   // ≈11 px instead of the old ≈39
+    // Blur the ART only (moderate radius); the silhouette is cut by the unblurred alpha mask below.
+    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));   // ≈11 px
     let blur = _mcBoxBlur(img, w, h, r);
     blur = _mcBoxBlur(blur, w, h, r);
-    // Crescent BAND between two arcs, traced from the owner's hand-drawn outline (screen px):
-    //   left  — follows the rev counter's outer rim (measured x≈1420 top / 1464 mid / 1365 bottom);
-    //   right — convex arc (≈1675 top / 1775 mid / 1670 bottom).
-    // Both edges are cut by a NARROW feather so the arcs are visibly curved, not a rectangular fog.
-    // A clean black gap (≥16 px) is kept to the right of the whole tacho so the wash never touches it.
-    const right = gx + w;                       // widget right edge in screen px
+    // Precompute the two boundaries per row/column (avoid interpolating inside the pixel loop).
+    const rowLip = new Float32Array(h), rowInner = new Float32Array(h), colTop = new Float32Array(w);
     for (let y = 0; y < h; y++) {
-        const sy = gy + y;                      // screen y of this row
-        const vy = (y + 0.5) / h;               // 0 top .. 1 bottom within the band
-        // left arc: clear of the whole rev band's outer edge by 16 px — leaves a visible black gap
-        const inner = _mcRevOuterX(sy) + 16;
-        // right arc: convex outward, matching the owner's line (top≈1684, mid≈1774, bottom≈1675)
-        const lip = (right - 96) + 6 * vy + 90 * Math.sin(Math.PI * Math.min(1, Math.max(0, vy)));
+        const sy = gy + y;
+        rowLip[y] = _mcRightAt(sy);             // right edge = the owner's drawn line
+        rowInner[y] = _mcRevOuterX(sy) + 16;    // left edge = clear of the whole tacho (+16 px gap)
+    }
+    for (let x = 0; x < w; x++) colTop[x] = _mcTopAt(gx + x);   // top edge = the panel rim arc
+    for (let y = 0; y < h; y++) {
+        const vy = (y + 0.5) / h;               // 0 top .. 1 bottom
+        const inner = rowInner[y], lip = rowLip[y];
         // soft fade at the two open ends; bottom clears the "1/min x1000" label along the dial base
-        const endFade = Math.min(1, vy / 0.05, (1 - vy) / 0.12);
+        const endFade = Math.min(1, vy / 0.04, (1 - vy) / 0.12);
         for (let x = 0; x < w; x++) {
-            const sx = gx + x, p = (y * w + x) * 3, q = (y * w + x) * 4;
-            if (sx < inner || sx > lip) continue;
-            // narrow feather (9 px) so the arc silhouette reads clearly instead of a soft rectangle
-            const fx = Math.min(1, (sx - inner) / 9, (lip - sx) / 11);
+            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            if (sx < inner || sx > lip || sy < colTop[x]) continue;   // never cross the top rim
+            const fx = Math.min(1, (sx - inner) / 7, (lip - sx) / 9, (sy - colTop[x]) / 8);
             const mask = Math.max(0, Math.min(1, fx)) * Math.min(1, endFade);
             out[q]     = Math.round(blur[p]     * 0.62);
             out[q + 1] = Math.round(blur[p + 1] * 0.66);
