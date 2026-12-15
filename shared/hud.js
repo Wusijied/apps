@@ -3651,6 +3651,33 @@ class HudApp {
         return c > 0 ? ((p % c) + c) % c : 0;
     }
 
+    /** True when `page` of `theme` opens a bcPage map hole — the only objective marker of a "map page".
+     *  Deliberately does NOT use mapUp / waze.up / waze.wanted: those reflect the CURRENT page and are
+     *  false before we switch, so using them would skip the map page on every single press. */
+    _bcPageIsMap(theme, page) {
+        if (!this.activeLayout || !Array.isArray(this.activeLayout.widgets)) return false;
+        const target = 'bcPage:' + theme + ':' + page;
+        return this.activeLayout.widgets.some((w) => String(w.holeWhen) === target);
+    }
+
+    /** Is the map objectively available, independent of waze.wanted (which follows the current page)?
+     *  Only static setting + waze's own status file / problem are consulted — never waze.up / info().ok,
+     *  both of which short-circuit to true/false based on `wanted` when we are still on a non-map page. */
+    _bcMapAvailable() {
+        if (this.setting('mapInTheme') !== true) return false;   // user has not enabled in-theme maps
+        if (!this.waze) return false;                            // no map subsystem at all
+        const p = this.waze.problem;
+        // 'busy' is a transient "Waze app is open, retrying" state — the map is still reachable, so keep the page.
+        // Any other problem (can't reach the service, another app owns the map, outdated version) is a real outage.
+        if (p && p !== 'busy') return false;
+        const st = this.waze.st;
+        if (!st) return true;                                    // not polled yet: keep the page, don't strand the user
+        // st is the last status read, independent of wanted. Only hard failures drop the map page.
+        // starting/frozen/idle/unknown are kept: skipping would strand a map that is coming up or can recover.
+        if (st.state === 'error' || st.state === 'off' || st.state === 'unsupported') return false;
+        return true;
+    }
+
     /** A short press of BC (bc_button.js): turn the shown theme's widget to its next page. Read only. */
     _bcPress(held, field) {
         const say = (m) => this.log.info('BC press (' + held + ' ms, ' + field + '): ' + m);
@@ -3665,7 +3692,16 @@ class HudApp {
         }
         const c = this._bcPageCount();
         if (c <= 1) return say('this theme shows no widget pages');
-        const k = this.themeName, cur = this._bcPageOf(k), next = (cur + 1) % c;
+        const k = this.themeName, cur = this._bcPageOf(k);
+        // Advance to the next page, skipping any map page while the map is objectively unavailable.
+        // Bounded to c steps: if every candidate were skipped we stay on cur (no infinite loop).
+        let next = cur;
+        for (let step = 1; step <= c; step++) {
+            const cand = (cur + step) % c;
+            if (this._bcPageIsMap(k, cand) && !this._bcMapAvailable()) continue;
+            next = cand;
+            break;
+        }
         this.bcPage[k] = next;
         try { this.ctx.settings.set('bcPage', this.bcPagesText()); } catch (e) { /* not fatal */ }
         say(k + ' page ' + (next + 1) + ' of ' + c);
