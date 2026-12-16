@@ -54,7 +54,7 @@ def add(d):
 # the "RPM X 1000", the gauge labels, the BC labels and the scale digits only half-height. Keep every
 # text box at least its font's cell height + 2; `cy` stays the visual centre, the box grows around it.
 CELLH = {"m_num": 30, "m_gear": 101, "m_speed": 66, "m_label": 21, "m_label_lg": 28, "m_tiny": 32,
-         "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23}
+         "m_val": 42, "m_mid": 29, "m_badge": 28, "m_unit": 36, "m_tyre": 23, "m_gl": 23, "v_title": 42}
 
 
 def text(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
@@ -153,9 +153,13 @@ P0, P1, P2 = "bcPage:id8sport:0", "bcPage:id8sport:1", "bcPage:id8sport:2"
 #      with hud_text's cjk fallback (the 280 px box holds the ~265 px CJK lyric). Everything is painted on
 #      ordinary image layers (the car-proven mediaart path), so the shader is untouched. The four BC dots
 #      sit at y=500, well below the card.
+# the blurred cover wash fills the whole left pentagon (owner, Dec 16 2026), under the card
+add(dict(type="mcover", shape="id8pentagon", x=47, y=106, w=820, h=476, z=5, conn=1, showWhen=P0 + "&media"))
 add(dict(type="mediaart", x=270, y=195, w=120, h=120, z=6, radius=6, conn=1, showWhen=P0 + "&media"))
 slj(WC_X, 345, 280, 28, "{{mediaTitle}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2, z=7)
-slj(WC_X, 388, 280, 28, "{{mediaLyric:12}}", "m_badge", "fg", "center", conn=1, showWhen=P0, offsetY=2, rate=240, z=7)
+# the lyric is the prominent line while playing (owner, Dec 16 2026): v_title (38px SemiBold)
+# instead of the title's 26px m_badge, wider box and a longer scroll window to match
+slj(WC_X, 386, 340, 28, "{{mediaLyric:14}}", "v_title", "fg", "center", conn=1, showWhen=P0, offsetY=2, rate=240, z=7)
 add(dict(type="mcprog", x=225, y=412, w=170, h=12, z=6, conn=1, showWhen=P0))  # bar x225..395
 text(430, 428, 60, 24, "{{mediaElapsed}}", "m_tiny", "dim", "right", conn=1, showWhen=P0, z=7)
 

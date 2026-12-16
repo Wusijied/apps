@@ -132,8 +132,12 @@ setInterval(() => {
                     data: coverCache.data, totalSize: coverCache.data.length, offset: 0 });
             }
         }
-        if (typeof manual.mediaLyric === 'string' && manual.mediaLyric && coverCache.lyric !== manual.mediaLyric) {
+        // re-fed every 2 s: the app only trusts a MediaPlayer lyric line while it is fresh
+        // (<6 s), after which the HMI title fallback overwrites it
+        if (typeof manual.mediaLyric === 'string' && manual.mediaLyric &&
+            (coverCache.lyric !== manual.mediaLyric || Date.now() - (coverCache.lyricAt || 0) > 2000)) {
             coverCache.lyric = manual.mediaLyric;
+            coverCache.lyricAt = Date.now();
             hu.feed('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'currentItemMetadata',
                 [{ key: 3, value: manual.mediaLyric }, { key: 5, value: String(manual.mediaArtist || '') }]);
         }

@@ -604,6 +604,55 @@ function paintMcSail(cover, w, h, gx, gy) {
     }
     return out;
 }
+// ID8 Sport now-playing: the same blurred cover wash, filling the WHOLE left pentagon of the
+// plate (owner, Dec 16 2026: "用封面背景虚化填充在整个五边形框里面"). The mask is the
+// pentagon's own SDF from shaders.js plate(): the six-sided plate (dA) cut by the g1 slant,
+// so the wash meets the blue frame line on every side and never spills past it.
+function paintId8Sail(cover, w, h, gx, gy) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    if (!cover || !cover.data || w < 2 || h < 2) return out;
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    if (!sw || !sh) return out;
+    gx = gx || 0; gy = gy || 0;
+    const scale = Math.max(w / sw, h / sh);
+    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
+    const img = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+        const sy0 = Math.round((y - oy) / scale);
+        for (let x = 0; x < w; x++) {
+            const sx0 = Math.round((x - ox) / scale);
+            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
+            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
+            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
+        }
+    }
+    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
+    let blur = _mcBoxBlur(img, w, h, r);
+    blur = _mcBoxBlur(blur, w, h, r);
+    const hp = (px, py, ax, ay, bx, by) => {
+        const dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
+        return ((px - ax) * dy - (py - ay) * dx) / len;
+    };
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            const dA = Math.max(106 - sy, sy - 582,
+                hp(sx, sy, 47.412, 382.64, 217.652, 106),
+                hp(sx, sy, 1193.172, 106, 1311.892, 308.72),
+                hp(sx, sy, 1311.892, 308.72, 1158.452, 582),
+                hp(sx, sy, 224.372, 582, 47.412, 382.64));
+            const g1 = (sx + (sy - 106) * 0.563 - 867.252) * 0.8718;   // 1/sqrt(1+0.563^2)
+            const d = Math.max(dA, g1);
+            if (d > 0) continue;
+            const mask = Math.min(1, -d / 6);
+            out[q]     = Math.round(blur[p]     * 0.58);
+            out[q + 1] = Math.round(blur[p + 1] * 0.62);
+            out[q + 2] = Math.round(blur[p + 2] * 0.74);
+            out[q + 3] = Math.round(255 * mask * 0.85);
+        }
+    }
+    return out;
+}
 function paintMcBar(w, h, frac) {
     const out = Buffer.alloc(w * h * 4, 0);
     const cy = (h - 1) / 2, th = Math.max(1, Math.round(h * 0.22));   // track thickness
@@ -3973,7 +4022,8 @@ class HudApp {
             const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
             if (!force && x.last === key) return;
             x.last = key;
-            const pixels = visible ? paintMcSail(this.mediaCover, w.w, w.h, w.x, w.y) : Buffer.alloc(w.w * w.h * 4, 0);
+            const paint = w.shape === 'id8pentagon' ? paintId8Sail : paintMcSail;
+            const pixels = visible ? paint(this.mediaCover, w.w, w.h, w.x, w.y) : Buffer.alloc(w.w * w.h * 4, 0);
             this._blitDiff(x, pixels);
         } else if (w.type === 'mcprog') {
             // Mclassic now-playing progress track: the amber fill advances with the song's fraction.

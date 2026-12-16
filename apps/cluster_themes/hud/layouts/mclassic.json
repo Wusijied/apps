@@ -463,17 +463,18 @@
     {
       "type": "text",
       "x": 1475,
-      "y": 373,
+      "y": 372,
       "w": 340,
-      "h": 42,
-      "text": "{{mediaLyric}}",
-      "font": "m_mid",
+      "h": 44,
+      "text": "{{mediaLyric:14}}",
+      "font": "v_title",
       "color": "fg",
       "align": "left",
       "conn": 1,
       "showWhen": "bcPage:mclassic:0",
       "z": 7,
       "glow": 1,
+      "rate": 240,
       "id": "w33"
     },
     {
