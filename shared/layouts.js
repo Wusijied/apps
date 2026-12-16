@@ -33,6 +33,7 @@ const TYPES = {
     mview: ['path', 'scale', 'dial', 'dialAng', 'line'],
     mclassic: [],
     id8sport: [],
+    sportnav: [],
     vdash: ['tach', 'segs'],
     cdash: ['tach'],
     ldash: ['arc'],

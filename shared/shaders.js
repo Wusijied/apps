@@ -5241,4 +5241,262 @@ void main() {
 `;
 
 
-module.exports = { evo: EVO, evobars: EVOBARS, evbars: EVBARS, nline: NLINE, shiftpills: SHIFTPILLS, mpanel: MPANEL, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT };
+const SPORTNAV = `// Sport Nav: a navigation-led sport cluster (owner's reference picture, Dec 16 2026), geometry
+// measured off the 1398x524 picture x1.373. One whole-panel effect layer, GLSL ES 1.00, 1920x720.
+// Top: segmented rev bar x178..1634 y76..113, red from 7. Left: map polygon y137..597, right edge
+// slanting (1208,137)->(961,597) (procedural streets / river / route / arrow; u_st.w cuts it
+// see-through for the hosted Waze map). Right: slanted panel (1387,158)->(1881,158)->(1881,545)->
+// (1835,590)->(1009,590) for speed, gear, boost and oil, split from the map by blue/red bands.
+// SPORT badge x659..1099 y597..638. Bottom row y652..720: fuel segment bar and dividers here,
+// icons/text as widgets. Only live values come as uniforms.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;      // 1920 x 720
+uniform vec4 u_st;        // rpm frac (-1 none), red-from frac, shift flash, map hole on
+uniform vec4 u_gv;        // boost frac, oil frac, BC page, fuel frac
+
+const vec3 CYAN = vec3(0.10, 0.75, 1.00);
+const vec3 BLUE = vec3(0.02, 0.45, 0.95);
+const vec3 RED  = vec3(0.92, 0.05, 0.10);
+const vec3 INK  = vec3(1.0);
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float sstep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+void put(inout vec4 a, vec3 c, float k) { k = clamp(k, 0.0, 1.0); a = vec4(mix(a.rgb, c, k), a.a + k - a.a * k); }
+vec4 over(vec4 top, vec4 under) {
+    float a = top.a + under.a * (1.0 - top.a);
+    if (a <= 0.0) return vec4(0.0);
+    return vec4((top.rgb * top.a + under.rgb * under.a * (1.0 - top.a)) / a, a);
+}
+vec4 finP(vec4 a) { return vec4(a.rgb / max(a.a, 0.0001), a.a); }
+float hp(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return (p.x - a.x) * d.y - (p.y - a.y) * d.x; }
+float segD(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float hash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+float streets(float u, float spacing, float w) {
+    float d = abs(fract(u / spacing) - 0.5) * spacing;
+    return cov(d - w);
+}
+
+// map polygon: y137..597, left x8, right edge (1208,137)->(961,597)
+float mapD(vec2 p) {
+    return max(max(137.0 - p.y, p.y - 597.0),
+               max(8.0 - p.x, hp(p, vec2(1298.0, 137.0), vec2(1069.0, 597.0))));
+}
+// right panel: (1387,158) -> (1881,158) -> (1881,545) -> (1835,590) -> (1009,590) -> up the slant
+float panelD(vec2 p) {
+    return max(max(158.0 - p.y, p.y - 590.0),
+           max(max(hp(p, vec2(1430.0, 158.0), vec2(1881.0, 158.0)), p.x - 1881.0),
+           max(hp(p, vec2(1881.0, 545.0), vec2(1835.0, 590.0)),
+               hp(p, vec2(1215.0, 590.0), vec2(1430.0, 158.0)))));
+}
+
+vec4 fakeMap(vec2 p) {
+    vec4 acc = vec4(0.0);
+    float shade = hash(floor(p / 78.0));
+    vec3 base = mix(vec3(0.010, 0.065, 0.130), vec3(0.018, 0.105, 0.190), shade);
+    base *= 0.72 + 0.50 * sstep(620.0, 140.0, p.y);
+    put(acc, base, 1.0);
+    // dense fine city blocks: three rotated minor grids, as in the picture
+    float u1 = p.x * 0.94 + p.y * 0.34, v1 = -p.x * 0.34 + p.y * 0.94;
+    float u2 = p.x * 0.71 - p.y * 0.70, v2 = p.x * 0.70 + p.y * 0.71;
+    float u3 = p.x * 0.99 - p.y * 0.12, v3 = p.x * 0.12 + p.y * 0.99;
+    float minor = max(max(streets(u1, 34.0, 0.7), streets(v1, 41.0, 0.7)),
+                  max(max(streets(u2, 52.0, 0.65), streets(v2, 61.0, 0.65)),
+                      max(streets(u3, 73.0, 0.6), streets(v3, 86.0, 0.6))));
+    float minor2 = max(max(streets(u1 + 17.0, 71.0, 1.0), streets(v1 + 23.0, 83.0, 1.0)),
+                       streets(v2 + 31.0, 109.0, 1.0));
+    put(acc, vec3(0.09, 0.26, 0.43), minor * 0.48);
+    put(acc, vec3(0.15, 0.38, 0.60), minor2 * 0.55);
+    // parks: dark teal blobs
+    float park = 0.0;
+    park = max(park, cov(length((p - vec2(190.0, 455.0)) / vec2(140.0, 38.0)) * 38.0 - 38.0));
+    park = max(park, cov(length((p - vec2(980.0, 270.0)) / vec2(105.0, 48.0)) * 48.0 - 48.0));
+    park = max(park, cov(length((p - vec2(640.0, 530.0)) / vec2(100.0, 30.0)) * 30.0 - 30.0));
+    park = max(park, cov(length((p - vec2(300.0, 215.0)) / vec2(90.0, 30.0)) * 30.0 - 30.0));
+    put(acc, vec3(0.015, 0.20, 0.19), park * 0.8);
+    // the river, winding down the right of the map
+    float rcx = 858.0 + 68.0 * sin((p.y - 140.0) * 0.0095) + 34.0 * sin(p.y * 0.022);
+    float rd = abs(p.x - rcx);
+    put(acc, vec3(0.030, 0.30, 0.50), cov(rd - 40.0));
+    put(acc, vec3(0.10, 0.45, 0.68), cov(abs(rd - 40.0) - 2.0) * 0.8);
+    put(acc, vec3(0.05, 0.38, 0.60), cov(rd - 18.0) * 0.55);
+    // major streets, brighter
+    float maj = 1e5;
+    maj = min(maj, segD(p, vec2(8.0, 285.0), vec2(720.0, 235.0)));
+    maj = min(maj, segD(p, vec2(105.0, 597.0), vec2(410.0, 137.0)));
+    maj = min(maj, segD(p, vec2(400.0, 597.0), vec2(790.0, 165.0)));
+    maj = min(maj, segD(p, vec2(8.0, 450.0), vec2(860.0, 410.0)));
+    maj = min(maj, segD(p, vec2(230.0, 137.0), vec2(530.0, 597.0)));
+    maj = min(maj, segD(p, vec2(660.0, 597.0), vec2(1040.0, 225.0)));
+    maj = min(maj, segD(p, vec2(8.0, 195.0), vec2(610.0, 310.0)));
+    maj = min(maj, segD(p, vec2(80.0, 597.0), vec2(730.0, 340.0)));
+    maj = min(maj, segD(p, vec2(920.0, 597.0), vec2(1180.0, 275.0)));
+    maj = min(maj, segD(p, vec2(8.0, 540.0), vec2(560.0, 500.0)));
+    // roundabouts
+    maj = min(maj, abs(length(p - vec2(285.0, 272.0)) - 48.0));
+    maj = min(maj, abs(length(p - vec2(168.0, 448.0)) - 35.0));
+    put(acc, vec3(0.38, 0.66, 0.90), cov(maj - 2.8) * 0.92);
+    put(acc, vec3(0.60, 0.84, 1.00), cov(maj - 1.2) * 0.92);
+    // the glowing route: down from the top, S-bend to the arrow at (494,467), as in the picture
+    float rt = 1e5;
+    rt = min(rt, segD(p, vec2(494.0, 137.0), vec2(494.0, 205.0)));
+    rt = min(rt, segD(p, vec2(494.0, 205.0), vec2(545.0, 255.0)));
+    rt = min(rt, segD(p, vec2(545.0, 255.0), vec2(612.0, 300.0)));
+    rt = min(rt, segD(p, vec2(612.0, 300.0), vec2(628.0, 355.0)));
+    rt = min(rt, segD(p, vec2(628.0, 355.0), vec2(575.0, 408.0)));
+    rt = min(rt, segD(p, vec2(575.0, 408.0), vec2(505.0, 445.0)));
+    rt = min(rt, segD(p, vec2(505.0, 445.0), vec2(494.0, 495.0)));
+    rt = min(rt, segD(p, vec2(494.0, 495.0), vec2(494.0, 597.0)));
+    put(acc, vec3(0.0, 0.85, 1.0), exp(-rt / 9.0) * 0.55);
+    put(acc, vec3(0.25, 0.95, 1.0), cov(rt - 4.2));
+    put(acc, vec3(0.85, 1.0, 1.0), cov(rt - 1.6));
+    // the red navigation arrow, tip (494,467), white-edged
+    float tri = max(467.0 - p.y, max((494.0 - (p.y - 467.0) * 0.78) - p.x,
+                                     p.x - (494.0 + (p.y - 467.0) * 0.78)));
+    tri = max(tri, p.y - 520.0);
+    put(acc, INK, cov(tri - 4.0));
+    put(acc, RED, cov(tri));
+    return acc;
+}
+
+// thin outlined segment bar (boost/oil: 10 segs; fuel: 8), lit segs filled blue
+vec3 segBarCol(vec2 p, float x0, float x1, float y, float halfH, float n, float frac, inout float k) {
+    float t = (p.x - x0) / (x1 - x0);
+    float seg = floor(t * n);
+    float fx = fract(t * n), segW = (x1 - x0) / n;
+    float dx = min(fx, 1.0 - fx) * segW, dy = halfH - abs(p.y - y);
+    float inBar = step(0.0, t) * step(t, 1.0) * step(0.0, dy);
+    float edge = cov(min(dx, dy) - 0.7);
+    float lit = step(seg + 0.5, frac * n) * step(0.0, frac) * step(1.6, dx);
+    k = inBar * max(edge * 0.55, lit);
+    return mix(vec3(0.35, 0.55, 0.75), CYAN, lit);
+}
+
+void main() {
+    vec2 p = v_uv * u_size;
+    vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
+
+    // ---- the map (or the hole for the real one) ----
+    float dMap = mapD(p);
+    if (u_st.w < 0.5) {
+        vec4 m = finP(fakeMap(p));
+        m.a *= cov(dMap);
+        acc = over(m, acc);
+        put(acc, vec3(0.0), (sstep(80.0, 8.0, p.x) * 0.55 + sstep(535.0, 597.0, p.y) * 0.35) * cov(dMap));
+    }
+    put(acc, CYAN, cov(abs(dMap + 1.0) - 0.8) * 0.55);
+
+    // ---- blue / red diagonal light bands hugging the panel slant (edge s=1387) ----
+    float s = p.x + (p.y - 158.0) * 0.875;
+    float bandY = step(118.0, p.y) * step(p.y, 600.0);
+    // picture: a WIDE deep-blue band left of the panel slant, then a thin red
+    // line hugging the slant, black gap between them (panel edge s=1387)
+    // picture: blue and red bands sit ADJACENT, hugging the map side, black
+    // gap between the red band and the panel slant (s=1387)
+    // the bands lean less than the panel slant: picture top centre x1208 at
+    // y137, bottom centre x947 at y597 -> slope 0.57, not the panel's 0.875
+    float sb = p.x + (p.y - 137.0) * 0.498;
+    // translucent like the picture: solid colour at partial alpha, the map
+    // streets show through; edges crisp, only a whisper of glow
+    float blueStrip = smoothstep(1285.0, 1293.0, sb) * smoothstep(1341.0, 1333.0, sb);
+    put(acc, mix(vec3(0.01, 0.22, 0.62), vec3(0.03, 0.38, 0.85), clamp((sb - 1285.0) / 56.0, 0.0, 1.0)),
+        blueStrip * bandY * 0.58);
+    float redStrip = smoothstep(1333.0, 1341.0, sb) * smoothstep(1381.0, 1373.0, sb);
+    put(acc, vec3(0.85, 0.05, 0.10), redStrip * bandY * 0.62);
+
+    // ---- the right panel ----
+    float dP = panelD(p);
+    vec3 panel = mix(vec3(0.006, 0.055, 0.15), vec3(0.002, 0.020, 0.06),
+                     clamp((p.x - 1009.0) / 872.0 * 0.6 + (p.y - 158.0) / 432.0 * 0.4, 0.0, 1.0));
+    panel += vec3(0.015, 0.08, 0.19) * exp(-abs(s - 1620.0) / 80.0);
+    panel += vec3(0.018, 0.085, 0.19) * exp(-abs(s - 1950.0) / 46.0);   // sheen band at the right edge
+    panel += vec3(0.012, 0.055, 0.13) * exp(-abs(s - 2080.0) / 30.0);
+    panel += vec3(0.10, 0.02, 0.03) * exp(-abs(s - 1460.0) / 55.0);
+    put(acc, panel, cov(dP) * 0.98);
+    put(acc, CYAN, exp(-abs(dP) / 5.0) * 0.38);            // frame glow
+    put(acc, CYAN, cov(abs(dP + 1.0) - 0.9) * 0.9);
+    put(acc, CYAN, cov(abs(dP + 16.0) - 0.7) * 0.30);
+    // boost / oil inset box lines
+    float ln = 1e5;
+    ln = min(ln, segD(p, vec2(1531.0, 402.0), vec2(1852.0, 402.0)));
+    ln = min(ln, segD(p, vec2(1531.0, 402.0), vec2(1486.0, 488.0)));
+    ln = min(ln, segD(p, vec2(1486.0, 488.0), vec2(1852.0, 488.0)));
+    ln = min(ln, segD(p, vec2(1486.0, 488.0), vec2(1452.0, 562.0)));
+    ln = min(ln, segD(p, vec2(1452.0, 562.0), vec2(1840.0, 562.0)));
+    // the gear cell: hairline over the gear, slanted divider right of it (picture)
+    ln = min(ln, segD(p, vec2(1330.0, 402.0), vec2(1531.0, 402.0)));
+    ln = min(ln, segD(p, vec2(1452.0, 562.0), vec2(1531.0, 402.0)));
+    put(acc, CYAN, exp(-ln / 4.5) * 0.35);                  // inset lines glow
+    put(acc, CYAN, cov(ln - 0.8) * 0.7);
+    put(acc, CYAN, exp(-abs(p.y - 588.0) / 3.0) * step(1080.0, p.x) * step(p.x, 1860.0) * cov(dP) * 0.5);
+    float bk;
+    put(acc, segBarCol(p, 1531.0, 1833.0, 446.0, 5.5, 9.0, u_gv.x, bk), bk);
+    put(acc, segBarCol(p, 1531.0, 1833.0, 529.0, 5.5, 9.0, u_gv.y, bk), bk);
+
+    // ---- the segmented rev bar across the top: x178..1634, y76..113 ----
+    // a parallelogram like the picture: top edge shifted 30px right of the
+    // bottom, segment cuts parallel to the slanted ends
+    float dBar = max(max(76.0 - p.y, p.y - 113.0),
+                 max(hp(p, vec2(178.0, 113.0), vec2(208.0, 76.0)),
+                     hp(p, vec2(1664.0, 76.0), vec2(1634.0, 113.0))));
+    float t = (p.x - 178.0 - (113.0 - p.y) / 37.0 * 30.0) / 1456.0;
+    float seg = floor(t * 8.0);
+    float cut = fract(t * 8.0);
+    float gap = step(0.02, cut) * step(cut, 0.98);
+    float lit = step(seg + 0.5, u_st.x * 8.0) * step(0.0, u_st.x);
+    float redSeg = step(u_st.y * 8.0 - 0.5, seg);
+    vec3 barCol = mix(vec3(0.015, 0.14, 0.26), mix(BLUE, CYAN, sstep(113.0, 76.0, p.y)), lit);
+    barCol = mix(barCol, mix(vec3(0.35, 0.02, 0.04), RED, max(lit, 0.55)), redSeg);
+    if (u_st.z > 0.5) barCol = mix(barCol, INK, 0.65);
+    put(acc, barCol, cov(dBar) * gap * step(0.0, t) * step(t, 1.0));
+    put(acc, CYAN, exp(-abs(p.y - 116.0) / 4.0) * step(163.0, p.x) * step(p.x, 1634.0) * 0.35);
+
+    // ---- divider under map/panel, blue into red ----
+    float divT = clamp((p.x - 660.0) / 1221.0, 0.0, 1.0);
+    vec3 divCol = mix(vec3(0.05, 0.55, 1.0), vec3(0.95, 0.06, 0.12), divT);
+    float divX = step(10.0, p.x) * step(p.x, 1881.0);
+    put(acc, divCol, exp(-abs(p.y - 604.0) / 4.0) * divX * 0.55);   // glow
+    put(acc, divCol, cov(abs(p.y - 604.0) - 1.1) * divX * 0.95);    // upper line
+    put(acc, divCol, exp(-abs(p.y - 614.0) / 3.0) * divX * 0.35);
+    put(acc, divCol, cov(abs(p.y - 614.0) - 0.8) * divX * 0.8);     // lower line
+
+    // ---- the SPORT trapezoid badge: x659..1099, y597..638, top narrower ----
+    float dBadge = max(max(588.0 - p.y, p.y - 650.0),
+                   max(hp(p, vec2(690.0, 650.0), vec2(762.0, 588.0)),
+                   max(hp(p, vec2(1048.0, 588.0), vec2(1124.0, 619.0)),
+                       hp(p, vec2(1124.0, 619.0), vec2(1058.0, 650.0)))));
+    put(acc, vec3(0.004, 0.02, 0.05), cov(dBadge) * 0.97);
+    vec3 badgeEdge = mix(vec3(0.05, 0.55, 1.0), vec3(0.95, 0.06, 0.12), clamp((p.x - 705.0) / 407.0, 0.0, 1.0));
+    put(acc, badgeEdge, exp(-abs(dBadge) / 6.0) * 0.5);
+    put(acc, badgeEdge, cov(abs(dBadge + 1.5) - 1.8));
+    // checkered flag, skewed, left of the SPORT word
+    vec2 fq = vec2(p.x + (p.y - 619.0) * 0.45, p.y);
+    float inFlag = step(812.0, fq.x) * step(fq.x, 864.0) * step(604.0, p.y) * step(p.y, 634.0);
+    float check = step(0.5, fract(floor((fq.x - 812.0) / 13.0) * 0.5 + floor((p.y - 604.0) / 10.0) * 0.5));
+    put(acc, INK, inFlag * check * cov(dBadge));
+    put(acc, vec3(0.05), inFlag * (1.0 - check) * cov(dBadge));
+
+    // ---- bottom row y652..720: black, hairline on top, fuel segments, dividers ----
+    put(acc, vec3(0.0), step(652.0, p.y));
+    put(acc, vec3(0.35, 0.45, 0.60), cov(abs(p.y - 652.0) - 0.7) * 0.8);
+    float fk;
+    put(acc, segBarCol(p, 345.0, 545.0, 686.0, 5.0, 8.0, u_gv.w, fk), fk);
+    float vdiv = max(cov(abs(p.x - 288.0) - 0.7), cov(abs(p.x - 1732.0) - 0.7))
+               * step(666.0, p.y) * step(p.y, 706.0);
+    put(acc, vec3(0.45, 0.52, 0.65), vdiv * 0.8);
+
+    vec4 scene = finP(acc);
+    if (u_st.w > 0.5) scene.a *= smoothstep(-3.0, -0.5, dMap);
+    gl_FragColor = scene;
+}
+`;
+
+
+module.exports = { evo: EVO, evobars: EVOBARS, evbars: EVBARS, nline: NLINE, shiftpills: SHIFTPILLS, mpanel: MPANEL, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT, sportnav: SPORTNAV };

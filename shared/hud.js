@@ -653,6 +653,49 @@ function paintId8Sail(cover, w, h, gx, gy) {
     }
     return out;
 }
+// Sport Nav now-playing (BC page 1): the same blurred cover wash, filling the WHOLE map
+// polygon (x14, y172..597, right edge slanting (1270,172)->(1133,597) — shaders.js mapD),
+// so the wash meets the map frame line on every side and never spills into the light bands.
+function paintSportNavSail(cover, w, h, gx, gy) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    if (!cover || !cover.data || w < 2 || h < 2) return out;
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    if (!sw || !sh) return out;
+    gx = gx || 0; gy = gy || 0;
+    const scale = Math.max(w / sw, h / sh);
+    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
+    const img = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+        const sy0 = Math.round((y - oy) / scale);
+        for (let x = 0; x < w; x++) {
+            const sx0 = Math.round((x - ox) / scale);
+            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
+            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
+            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
+        }
+    }
+    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
+    let blur = _mcBoxBlur(img, w, h, r);
+    blur = _mcBoxBlur(blur, w, h, r);
+    const hp = (px, py, ax, ay, bx, by) => {
+        const dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
+        return ((px - ax) * dy - (py - ay) * dx) / len;
+    };
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            const d = Math.max(137 - sy, sy - 597, 8 - sx,
+                hp(sx, sy, 1208, 137, 961, 597));
+            if (d > 0) continue;
+            const mask = Math.min(1, -d / 6);
+            out[q]     = Math.round(blur[p]     * 0.58);
+            out[q + 1] = Math.round(blur[p + 1] * 0.62);
+            out[q + 2] = Math.round(blur[p + 2] * 0.74);
+            out[q + 3] = Math.round(255 * mask * 0.85);
+        }
+    }
+    return out;
+}
 function paintMcBar(w, h, frac) {
     const out = Buffer.alloc(w * h * 4, 0);
     const cy = (h - 1) / 2, th = Math.max(1, Math.round(h * 0.22));   // track thickness
@@ -2570,6 +2613,11 @@ class HudApp {
                 const g = isNum(d.gear) && d.gear > 0 ? String(d.gear) : '';
                 return d.stage === 'D' ? this._program(d) + g : g;
             }
+            case 'gearNum': {   // the bare number (Sport Nav's picture shows just "4"); P/R/N still letters
+                const d = this.car.data();
+                if (d.stage === 'P' || d.stage === 'R' || d.stage === 'N') return d.stage;
+                return isNum(d.gear) && d.gear > 0 ? String(d.gear) : '';
+            }
             case 'time': case 'ampm': {
                 const now = this._now();
                 const h = now.getHours(), m = now.getMinutes();
@@ -3055,6 +3103,14 @@ class HudApp {
             c.uniform(ref, 'u_st', [-1, redFrom, 0, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, 0, 0]);
             c.uniform(ref, 'u_pw', [-1, -1, 0, 0]);
+        } else if (w.type === 'sportnav') {
+            // Sport Nav: segmented rev bar, map polygon (BC page 0: procedural, or cut
+            // see-through for the hosted map; pages 1/2 now playing / tyres+trip over a deep-blue
+            // fill), slanted speed/gear/boost/oil panel, SPORT badge. u_gv.z is the BC page.
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            const [redFrom] = this._redMarks(MVIEW_RPM);
+            c.uniform(ref, 'u_st', [-1, redFrom, 0, 0]);
+            c.uniform(ref, 'u_gv', [-1, -1, this._bcPageOf('sportnav'), 0]);
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -4022,7 +4078,8 @@ class HudApp {
             const visible = this._shownNow(w), key = this.mediaCoverRevision + '|' + (visible ? 1 : 0);
             if (!force && x.last === key) return;
             x.last = key;
-            const paint = w.shape === 'id8pentagon' ? paintId8Sail : paintMcSail;
+            const paint = w.shape === 'id8pentagon' ? paintId8Sail
+                : w.shape === 'sportnavmap' ? paintSportNavSail : paintMcSail;
             const pixels = visible ? paint(this.mediaCover, w.w, w.h, w.x, w.y) : Buffer.alloc(w.w * w.h * 4, 0);
             this._blitDiff(x, pixels);
         } else if (w.type === 'mcprog') {
@@ -4659,6 +4716,22 @@ class HudApp {
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, page]);
             x.c.uniform(x.ref, 'u_gv', [cg, fg, car, boxHalf]);
             x.c.uniform(x.ref, 'u_pw', pw);
+        } else if (w.type === 'sportnav') {
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const boost = this._boost(), oil = this._raw('oil'), fuel = this._raw('fuel');
+            const page = this._bcPageOf('sportnav');
+            const gv = [isNum(boost) ? q(boost / 1.6) : -1,
+                        isNum(oil) ? q((oil - 50) / 100) : -1, page, isNum(fuel) ? q(fuel) : -1];
+            const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
+            const [rf] = this._redMarks(MVIEW_RPM);
+            const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
+            const hole = this._hole(w)[2] > 0 ? 1 : 0;
+            const key = [rFrac, rf, flash, hole, gv[0], gv[1], page, gv[3]].join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, hole]);
+            x.c.uniform(x.ref, 'u_gv', gv);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;

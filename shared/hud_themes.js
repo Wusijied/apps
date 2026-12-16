@@ -88,6 +88,18 @@ const THEMES = {
         ink: [255, 255, 255, 255], accent: [255, 26, 31, 255], well: [2, 24, 45, 255],
         i8blue: [79, 159, 240, 255], i8plate: [2, 24, 45, 255], i8hi: [31, 61, 128, 255], label: [123, 136, 168, 255],
     },
+    // Sport Nav (layout sportnav.json, owner's reference picture Dec 16 2026): segmented blue rev
+    // bar over a slant-edged map, deep-blue speed panel with red accents, SPORT badge.
+    sportnav: {
+        name: 'Sport Nav',
+        fg: [255, 255, 255, 255], dim: [165, 185, 215, 255], track: [10, 35, 65, 255], arc: [235, 20, 30, 255],
+        glow: 0, stripe: false,
+        bar: { low: [25, 190, 255], mid: [25, 190, 255], high: [235, 20, 30], midAt: 'shift' },
+        rev: { from: [25, 190, 255], to: [25, 190, 255] },
+        bg: [0, 0, 0, 255], panel: [4, 35, 70, 255], line: [25, 190, 255, 255], head: [255, 255, 255, 255],
+        ink: [255, 255, 255, 255], accent: [235, 20, 30, 255], well: [4, 35, 70, 255],
+        label: [140, 185, 230, 255],
+    },
     // Sport (layout sport.json): BMW's Live Cockpit Sport view, blue speed and red revs round the map.
     // Extra roles: sblue / spink (the speed and rpm scale numbers), sred (the rpm caption).
     sportdash: {
