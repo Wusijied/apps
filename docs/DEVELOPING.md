@@ -11,7 +11,9 @@ kit/              cauliflowermossgrape's MGU App Kit (MIT, kit/LICENSE): runtime
                   tools/ builds it. One change from upstream: kit/tools/build.py copies the app.json
                   "shared" files (marked "bimmer-lab addition")
 bench/            Mac test bench (fake cluster-render + the kit's stub head unit), see bench/README.md
-tools/            bake_fonts.py re-bakes each app's fonts from tools/fonts-src (needs Pillow)
+tests/            node --test suite for the shared engine (nav, media, themes, boot priority, ...)
+tools/            check.js runs every no-car check (below); bake_fonts.py re-bakes each app's fonts
+                  from tools/fonts-src (needs Pillow)
 scripts/          deploy.sh pushes layout files to the car over SSH
 docs/images/      the screenshots and GIFs in the READMEs, taken from the bench
 mgu-repo.json     tells the Store how to build the apps
@@ -20,6 +22,10 @@ mgu-repo.json     tells the Store how to build the apps
 ## Build
 
 `python3 kit/tools/build.py <id>` builds one app into `dist/`. It needs an `oap-sdk/` folder. On the car the Store makes the real one from a BMW app. On the Mac the bench writes a stub, which is gitignored and must never ship.
+
+## Check
+
+`node tools/check.js` is the one no-car check, and CI runs it on every push: every `.js` / `.json` / `.py` file parses, each `app.json` agrees with its folder and its `shared` list, every layout passes the `shared/layouts.js` validator for its target size and only references shipped fonts (including `fit` / `nearFont` / `nearMid` bakes) and real themes, plus the `tests/` suite and `tools/shader_budget.js --all`. Unused fonts and missing previews are warnings, not failures.
 
 ## Test on the Mac
 
