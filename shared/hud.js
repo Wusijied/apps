@@ -512,14 +512,21 @@ function _mcBoxBlur(src, w, h, r) {
 // the top-right corner empty, and its top rim陡降 to (1780,312), cutting a wedge off the top. Both are
 // fixed here. We interpolate the control points with a Hermite spline (C1-continuous) instead of plain
 // linear segments — linear interpolation produced visible kinks ("歪七八扭"); the spline is smooth.
+// The wash outline is ONE continuous curve with the background wing's frame line (owner,
+// Dec 16 2026: "和背景框的那根线接在一起"). MC_TOP_EDGE is that frame line itself — sampled
+// from bgColor's dt=0 rim in shaders.js (y = 126.3 + e*(0.06326 - 0.00044186e + 0.000003e^2),
+// e = x-1402) — so the wash fills exactly up to the line, never crossing or falling short of
+// it. MC_RIGHT_EDGE picks the line up where the wing fades out at (1815,288) and continues
+// its sweep as one convex arc: still easing right to a peak of (1829,345), then curving ever
+// more steeply down-left to (1696,655). Sparse points, slope decreasing monotonically, so
+// the Hermite spline is a single smooth ")" joined to the frame with no corner or gap.
 const MC_RIGHT_EDGE = [
-    [130,1815],[148,1815],[166,1815],[184,1815],[202,1815],[220,1815],[238,1815],[256,1814.8],
-    [274,1811.8],[292,1808.7],[310,1805.5],[328,1802.2],[346,1798.6],[364,1794.9],[382,1790.8],[400,1786.5],
-    [418,1781.9],[436,1776.9],[454,1771.5],[472,1765.9],[490,1759.9],[508,1753.5],[526,1746.9],[544,1740],
-    [562,1732.8],[580,1725.4],[598,1717.9],[616,1710.3],[634,1702.6],[652,1695.2],[655,1694]
+    [200,1788],[255,1807],[288,1815],[318,1825],[345,1829],[400,1824],
+    [460,1808],[520,1782],[580,1748],[630,1714],[655,1696]
 ];
 const MC_TOP_EDGE = [
-    [1270,126],[1387,127],[1514,131],[1577,138],[1640,156],[1703,186],[1766,234],[1815,261],[1830,270]
+    [1270,126],[1402,126],[1500,131],[1550,136],[1600,145],[1650,161],
+    [1700,185],[1750,221],[1780,249],[1800,271],[1815,288],[1830,308]
 ];
 // Cubic Hermite interpolation over a monotone [t,v] control table. Slopes are central differences, so
 // the curve passes through every control point with continuous first derivative — no piecewise kinks.
@@ -581,7 +588,13 @@ function paintMcSail(cover, w, h, gx, gy) {
         for (let x = 0; x < w; x++) {
             const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
             if (sx < inner || sx > lip || sy < colTop[x]) continue;   // never cross the top rim
-            const fx = Math.min(1, (sx - inner) / 7, (lip - sx) / 9, (sy - colTop[x]) / 8);
+            // never wash over the corner oil gauge (owner, Dec 16 2026): an elliptical bite
+            // around its centre (1798,527 — mgauge's GAC mirrored, radii past its arc band),
+            // feathered so the wash arcs around the gauge instead of tinting it
+            const gdx = (sx - 1798) / 128, gdy = (sy - 527) / 108;
+            const gd = Math.sqrt(gdx * gdx + gdy * gdy);
+            if (gd < 0.95) continue;
+            const fx = Math.min(1, (sx - inner) / 7, (lip - sx) / 9, (sy - colTop[x]) / 8, (gd - 0.95) / 0.18);
             const mask = Math.max(0, Math.min(1, fx)) * Math.min(1, endFade);
             out[q]     = Math.round(blur[p]     * 0.62);
             out[q + 1] = Math.round(blur[p + 1] * 0.66);

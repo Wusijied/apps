@@ -81,7 +81,7 @@ function press(key, value) {
 // manual signals as raw SOME/IP values (a copy of kit/runtime/car.js SCALE; FES boost from hud.js)
 const SCALE = { rpm: [0.25, 0], speed: [0.015625, 0], accel: [0.002, -65], temp: [1, -48], torque: [0.5, -1023.5], boost: [0.01, 0] };
 const raw = (k, v) => Math.round((v - SCALE[k][1]) / SCALE[k][0]);
-let mode = 'demo', manual = {}, drive = null;
+let mode = 'demo', manual = {}, drive = null, coverCache = { path: null, data: null };
 // the drive mode buttons, sent once a second as the car does on change (wire numbers: 1 Sport, 4 Comfort, 7 Eco Pro)
 setInterval(() => { if (drive !== null) hu.feed('de.bmw.infotainment.drivingexcitement.FES', 'statusFESVehicleDynamicSwitchHMI', { actualValueModeDrivingExperience: drive }); }, 1000);
 setInterval(() => {
@@ -117,6 +117,26 @@ setInterval(() => {
             firstLineType: 'TITLE', secondLineText: String(manual.mediaArtist || ''), secondLineType: 'ARTIST', threeRowText: '' });
         hu.feed(MS, 'trackProgress', { sink: 'FRONT', menuEntry: 1, trackId: 7, elapsed: Math.round(num('mediaElapsed', 0) * 1000),
             total: Math.round(num('mediaTotal', 0) * 1000), hasProgress: true, isSeekable: true });
+        // cover art: `mediaCover` is a JPEG/PNG path on this machine, fed as one coverArt chunk;
+        // `mediaLyric` is the current lyric line, fed the way MediaPlayer carries it (TITLE slot)
+        if (typeof manual.mediaCover === 'string' && manual.mediaCover) {
+            if (coverCache.path !== manual.mediaCover) {
+                try { coverCache = { path: manual.mediaCover, data: fs.readFileSync(manual.mediaCover) }; }
+                catch (e) { coverCache = { path: manual.mediaCover, data: null }; log.warn('bench: cannot read mediaCover ' + e.message); }
+            }
+            // once per cover+title: re-feeding every tick would keep restarting the app's decode debounce
+            const coverKey = manual.mediaCover + '|' + manual.mediaTitle;
+            if (coverCache.data && coverCache.sent !== coverKey) {
+                coverCache.sent = coverKey;
+                hu.feed(MS, 'coverArt', { sink: 'FRONT', trackId: 7, coverArtId: 7,
+                    data: coverCache.data, totalSize: coverCache.data.length, offset: 0 });
+            }
+        }
+        if (typeof manual.mediaLyric === 'string' && manual.mediaLyric && coverCache.lyric !== manual.mediaLyric) {
+            coverCache.lyric = manual.mediaLyric;
+            hu.feed('de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'currentItemMetadata',
+                [{ key: 3, value: manual.mediaLyric }, { key: 5, value: String(manual.mediaArtist || '') }]);
+        }
     }
     // tyres (TPMS, the fields the car answers a read with): pressure in 0.1 bar, temperature raw - 40 C; the rear pair a notch higher
     const tp = Math.round(num('tyreP', 2.3) * 10), tt = Math.round(num('tyreT', 24) + 40);
