@@ -576,7 +576,7 @@ function paintMcSail(cover, w, h, gx, gy) {
     const rowLip = new Float32Array(h), rowInner = new Float32Array(h), colTop = new Float32Array(w);
     for (let y = 0; y < h; y++) {
         const sy = gy + y;
-        rowLip[y] = _mcRightAt(sy);             // right edge = the owner's drawn line
+        rowLip[y] = _mcRightAt(sy) - Math.pow(Math.max(0, sy - 360), 2) * 0.0011;   // right edge sweeps down like a ) past the oil gauge
         rowInner[y] = _mcRevOuterX(sy) + 16;    // left edge = clear of the whole tacho (+16 px gap)
     }
     for (let x = 0; x < w; x++) colTop[x] = _mcTopAt(gx + x);   // top edge = the panel rim arc
@@ -588,13 +588,9 @@ function paintMcSail(cover, w, h, gx, gy) {
         for (let x = 0; x < w; x++) {
             const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
             if (sx < inner || sx > lip || sy < colTop[x]) continue;   // never cross the top rim
-            // never wash over the corner oil gauge (owner, Dec 16 2026): an elliptical bite
-            // around its centre (1798,527 — mgauge's GAC mirrored, radii past its arc band),
-            // feathered so the wash arcs around the gauge instead of tinting it
-            const gdx = (sx - 1798) / 128, gdy = (sy - 527) / 108;
-            const gd = Math.sqrt(gdx * gdx + gdy * gdy);
-            if (gd < 0.95) continue;
-            const fx = Math.min(1, (sx - inner) / 7, (lip - sx) / 9, (sy - colTop[x]) / 8, (gd - 0.95) / 0.18);
+            // no bite for the corner oil gauge (owner restored this look Dec 17 2026):
+            // the wash fills the crescent whole and tints the gauge corner
+            const fx = Math.min(1, (sx - inner) / 7, (lip - sx) / 9, (sy - colTop[x]) / 8);
             const mask = Math.max(0, Math.min(1, fx)) * Math.min(1, endFade);
             out[q]     = Math.round(blur[p]     * 0.62);
             out[q + 1] = Math.round(blur[p + 1] * 0.66);
