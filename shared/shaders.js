@@ -5501,9 +5501,345 @@ void main() {
     // as in every other theme): covering it makes BMW draw a black box over the
     // panel at x1406..1597, y342..419 (visible.js).
     if (p.y >= 652.0 && p.x >= 1380.0 && p.x < 1460.0) scene.a = 0.0;
+    // BC map page, no frame (owner, Dec 18 2026): cut the cowl's whole right
+    // region see-through for the hosted Waze map -- the same region the music
+    // wash fills (inside the cowl, clear of the dial, above the page dots),
+    // so the map itself takes the streamlined shape. u_hole is only the gate;
+    // its rect is the region's bounding box for hosting the map layer.
+    if (u_hole.z > 0.0) {
+        float dR = max(max(dH + 7.0, 326.0 - rr), max(1100.0 - p.x, p.y - 545.0));
+        scene.a *= clamp(dR + 0.5, 0.0, 1.0);
+    }
     gl_FragColor = scene;
 }
 `;
 
 
-module.exports = { evo: EVO, evobars: EVOBARS, evbars: EVBARS, nline: NLINE, shiftpills: SHIFTPILLS, mpanel: MPANEL, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT, sportnav: SPORTNAV };
+
+const CAVALLINO = `// Cavallino: Italian supercar cluster after the owner's reference picture (Dec 18 2026).
+// One whole-panel effect layer, GLSL ES 1.00, 1920x720. Carbon-weave ground with red
+// corner glow, arc-shaped side panels hugging the dial (thin red rims, blue-black
+// gradient, diagonal sheen), a big yellow central tachometer (0..10 x1000, red zone
+// 8..10, black needle with red tip, small red shift-light segments embedded in the
+// top of the bezel), three small round gauges cascading on the right (boost / oil
+// temp / water temp, metal rims, glass sheen), a manettino mode bar under the dial
+// whose red highlight follows the drive mode, and a self-drawn bottom row y652..720
+// with fuel segments. BMW's gear-letter window x1380..1460 in the bottom strip is
+// cut see-through (covering it makes BMW draw a black box, visible.js).
+// Numerals/labels are text widgets; only live values come as uniforms.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform vec2 u_size;      // 1920 x 720
+uniform vec4 u_st;        // rpm frac of 8000 (-1 none), drive-mode index 0..4 (-1 none), shift flash, fuel frac
+uniform vec4 u_gv;        // boost frac, oil frac, coolant frac, lateral g / 1.2 (signed)
+uniform vec4 u_pw;        // longitudinal g / 1.2 (signed), BC page (0 gauges, 1 music, 2 map)
+uniform vec4 u_hole;      // map window x, y, w, h px (w 0 = none): cut see-through on BC page 2
+
+const vec3 RED = vec3(0.90, 0.04, 0.08);
+const vec3 INK = vec3(0.02, 0.02, 0.03);
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+float sstep(float a, float b, float x) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+void put(inout vec4 a, vec3 c, float k) { k = clamp(k, 0.0, 1.0); a = vec4(mix(a.rgb, c, k), a.a + k - a.a * k); }
+vec4 finP(vec4 a) { return vec4(a.rgb / max(a.a, 0.0001), a.a); }
+float segD(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float rbox(vec2 p, vec2 c, vec2 b, float r) {
+    vec2 q = abs(p - c) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float hp2(vec2 p, vec2 a, vec2 b) { vec2 d = normalize(b - a); return (p.x - a.x) * d.y - (p.y - a.y) * d.x; }
+float smax(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0); return mix(b, a, h) + k * h * (1.0 - h); }
+float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+// streamlined cowl outline: superellipse, top flatter and narrower, bottom
+// more oval so the lower corners tuck in, widest at mid-lower height
+float cowlD(vec2 p) {
+    vec2 q = p - vec2(960.0, 338.0);
+    float rx = 806.0 - 24.0 * sstep(338.0, 70.0, p.y);
+    float ry = q.y < 0.0 ? 298.0 : 280.0;
+    float n = q.y < 0.0 ? 4.1 : 3.3;
+    vec2 t = vec2(abs(q.x) / rx, abs(q.y) / ry);
+    float d = (pow(pow(t.x, n) + pow(t.y, n), 1.0 / n) - 1.0) * 268.0;
+    d = smax(d, p.y - 614.0, 26.0);
+    d = smin(d, rbox(p, vec2(960.0, 608.0), vec2(448.0, 27.0), 27.0), 42.0);
+    return d;
+}
+float ang(vec2 p, vec2 c) {
+    float a = degrees(atan(p.y - c.y, p.x - c.x));
+    return a < 0.0 ? a + 360.0 : a;
+}
+float needle(vec2 p, vec2 c, float frac, float a0, float sweep, float len, float tail, float w) {
+    float a = radians(a0 + clamp(frac, 0.0, 1.0) * sweep);
+    vec2 dir = vec2(cos(a), sin(a));
+    vec2 q = p - c;
+    float t = dot(q, dir);
+    float side = abs(dot(q, vec2(-dir.y, dir.x)));
+    float taper = w * (1.0 - 0.78 * clamp(t / len, 0.0, 1.0));
+    return cov(max(side - taper, max(t - len, -tail - t)));
+}
+// tick marks with a true pixel width: angular distance to the nearest of n
+// evenly spaced ticks over sweepDeg, converted to arc length at radius rr
+float tick(float f, float rr, float n, float sweepDeg, float r0, float r1, float halfW) {
+    float arc = abs(fract(f * n + 0.5) - 0.5) / n * sweepDeg * 0.0174533 * rr;
+    return cov(arc - halfW) * step(r0, rr) * step(rr, r1) * step(0.0, f) * step(f, 1.0);
+}
+vec3 segBarCol(vec2 p, float x0, float x1, float y, float halfH, float n, float frac, inout float k) {
+    float t = (p.x - x0) / (x1 - x0);
+    float seg = floor(t * n);
+    float fx = fract(t * n), segW = (x1 - x0) / n;
+    float dx = min(fx, 1.0 - fx) * segW, dy = halfH - abs(p.y - y);
+    float inBar = step(0.0, t) * step(t, 1.0) * step(0.0, dy);
+    float edge = cov(min(dx, dy) - 0.7);
+    float lit = step(seg + 0.5, frac * n) * step(0.0, frac) * step(1.6, dx);
+    k = inBar * max(edge * 0.55, lit);
+    return mix(vec3(0.45, 0.10, 0.12), RED, lit);
+}
+
+// small round gauge: shaded dark face, metal rim, fine ticks, red zone, glass sheen, needle
+vec4 gauge(vec4 acc, vec2 p, vec2 c, float r, float frac, float redFrom) {
+    vec2 q = p - c;
+    float rr = length(q);
+    float d = rr - r;
+    put(acc, vec3(0.0), exp(-max(d, 0.0) / 14.0) * 0.55);                 // drop shadow
+    vec3 face = mix(vec3(0.055, 0.06, 0.075), vec3(0.012, 0.012, 0.018), clamp(rr / r, 0.0, 1.0));
+    face += vec3(0.05, 0.055, 0.07) * exp(-length(q - vec2(-r * 0.35, -r * 0.4)) / (r * 0.75));
+    put(acc, face, cov(d));
+    float a = ang(p, c);
+    float f = (a - 150.0) / 240.0;
+    if (a < 150.0) f = (a + 210.0) / 240.0;
+    float inArc = step(0.0, f) * step(f, 1.0);
+    float minor = tick(f, rr, 50.0, 240.0, r - 12.0, r - 6.0, 0.7);
+    float major = tick(f, rr, 10.0, 240.0, r - 16.0, r - 6.0, 1.2);
+    put(acc, vec3(0.80, 0.82, 0.86), max(minor, major) * 0.9);
+    put(acc, RED, inArc * step(redFrom, f) * step(r - 15.0, rr) * step(rr, r - 5.0) * 0.95);
+    put(acc, vec3(0.35, 0.37, 0.42), cov(abs(rr - (r - 26.0)) - 0.8) * 0.5);   // inner ring
+    if (frac >= 0.0) {
+        put(acc, vec3(0.0), needle(p, c + vec2(3.0, 4.0), frac, 150.0, 240.0, r - 24.0, 13.0, 3.4) * 0.45);
+        put(acc, vec3(0.96), needle(p, c, frac, 150.0, 240.0, r - 24.0, 13.0, 3.2));
+    }
+    // glass sheen: diagonal band upper-left
+    float sheen = exp(-abs(dot(q, normalize(vec2(0.7, 1.0))) + r * 0.42) / (r * 0.30));
+    put(acc, vec3(0.85, 0.90, 1.0), sheen * cov(d) * 0.10);
+    // metal rim with top-left highlight
+    float hl = 0.35 + 0.65 * clamp(dot(normalize(q + vec2(0.001)), normalize(vec2(-0.6, -0.8))) * 0.5 + 0.5, 0.0, 1.0);
+    put(acc, vec3(0.62, 0.64, 0.68) * hl, cov(abs(d + 2.5) - 2.6));
+    put(acc, vec3(0.10), cov(abs(d + 6.0) - 1.0) * 0.8);
+    put(acc, RED, exp(-abs(d) / 9.0) * 0.16);
+    put(acc, vec3(0.08, 0.08, 0.09), cov(rr - 10.0));
+    put(acc, vec3(0.55) * hl, cov(abs(rr - 10.0) - 1.2));
+    return acc;
+}
+
+void main() {
+    vec2 p = v_uv * u_size;
+    vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
+    vec2 c = vec2(960.0, 308.0);          // tachometer centre (bezel top y25, clear of the panel edge)
+    float rr = length(p - c);
+    float a = ang(p, c);
+
+    // ---- carbon-fibre weave: 2x2 twill cells, alternating diagonal strands ----
+    vec2 cell = floor(p / 13.0);
+    float weave = mod(cell.x + cell.y, 2.0);
+    float diag = weave > 0.5 ? fract((p.x + p.y) / 13.0) : fract((p.x - p.y) / 13.0);
+    float strand = sin(diag * 3.14159);
+    vec3 carbon = vec3(0.012 + 0.052 * strand * strand) * (weave > 0.5 ? 1.0 : 0.72);
+    carbon *= 0.55 + 0.75 * sstep(720.0, 0.0, p.y);
+    carbon += vec3(0.10, 0.13, 0.19) * exp(-abs(p.x - p.y * 1.4 - 500.0) / 260.0);
+    carbon += vec3(0.09, 0.12, 0.18) * exp(-abs(p.x + p.y * 1.2 - 1750.0) / 300.0);
+    put(acc, carbon, 1.0);
+    // red ambient reflections in the corners + vignette
+    float corner = exp(-length(p - vec2(0.0, 720.0)) / 420.0) + exp(-length(p - vec2(1920.0, 720.0)) / 420.0)
+                 + 0.5 * exp(-length(p - vec2(0.0, 0.0)) / 380.0) + 0.5 * exp(-length(p - vec2(1920.0, 0.0)) / 380.0);
+    put(acc, vec3(0.65, 0.03, 0.05), corner * 0.10);
+    float vig = sstep(0.55, 1.25, length((p - vec2(960.0, 360.0)) / vec2(1050.0, 430.0)));
+    put(acc, vec3(0.0), vig * 0.45);
+
+    // ---- one instrument cowl over the carbon: streamlined outer contour,
+    //      sides low, dial bursting through the top, bottom narrowing to the
+    //      manettino bar; content sits directly inside, no separate panels ----
+    float dH = cowlD(p);
+    put(acc, vec3(0.0), exp(-max(dH, 0.0) / 26.0) * step(0.0, dH) * 0.75);                // cowl shadow on carbon
+    put(acc, vec3(0.55, 0.02, 0.04), exp(-max(dH, 0.0) / 55.0) * step(0.0, dH) * exp(-abs(p.y - 605.0) / 90.0) * 0.30); // red glow under cowl
+    vec3 cowl = mix(vec3(0.045, 0.055, 0.105), vec3(0.004, 0.005, 0.016), sstep(60.0, 610.0, p.y));
+    cowl += vec3(0.07, 0.09, 0.17) * exp(-abs(p.x + p.y * 0.55 - 700.0) / 170.0) * step(p.x, 960.0);
+    cowl += vec3(0.08, 0.08, 0.18) * exp(-abs(p.x - p.y * 0.55 - 1220.0) / 170.0) * step(960.0, p.x);
+    cowl += vec3(0.10, 0.11, 0.13) * exp(-abs(p.y - 78.0) / 46.0) * 0.5;  // top sheen
+    put(acc, cowl, cov(dH));
+    put(acc, RED, exp(-abs(dH) / 11.0) * 0.30);
+    put(acc, RED, cov(abs(dH + 1.0) - 1.0) * 0.95);                       // red line round the cowl
+    put(acc, vec3(0.50, 0.06, 0.08), cov(abs(dH + 6.0) - 0.7) * 0.65);    // inner hairline
+    put(acc, vec3(0.85, 0.88, 0.95), cov(abs(dH + 2.5) - 0.8) * sstep(240.0, 70.0, p.y) * 0.35); // top edge highlight
+    // gear slanted backdrop block, left inside the cowl
+    float dGear = max(max(hp2(p, vec2(430.0, 428.0), vec2(520.0, 298.0)),
+                          hp2(p, vec2(520.0, 298.0), vec2(655.0, 298.0))),
+                      max(hp2(p, vec2(655.0, 298.0), vec2(655.0, 428.0)),
+                          hp2(p, vec2(655.0, 428.0), vec2(430.0, 428.0))));
+    put(acc, mix(vec3(0.09, 0.10, 0.13), vec3(0.01, 0.01, 0.02), sstep(298.0, 428.0, p.y)), cov(dGear) * 0.92);
+    put(acc, vec3(0.85, 0.88, 0.95), cov(abs(dGear + 1.0) - 0.9) * step(p.x, 600.0) * 0.7);
+    put(acc, RED, cov(abs(p.y - 428.0) - 0.9) * step(430.0, p.x) * step(p.x, 655.0) * 0.85);
+    put(acc, vec3(0.35, 0.37, 0.43), cov(abs(p.y - 268.0) - 0.6) * step(250.0, p.x) * step(p.x, 640.0) * 0.6);
+    put(acc, vec3(0.35, 0.37, 0.43), cov(abs(p.y - 462.0) - 0.6) * step(250.0, p.x) * step(p.x, 640.0) * 0.5);
+
+    // ---- central yellow tachometer: yellow r245, metal bezel to r283, centre (960,308) so the bezel top (y25) and shift lights stay on-panel ----
+    float f = (a - 135.0) / 270.0;                    // 0 lower-left, 0.5 top, 1 lower-right
+    if (a < 135.0) f = (a + 225.0) / 270.0;
+    put(acc, vec3(0.0), exp(-max(rr - 283.0, 0.0) / 22.0) * 0.65);        // dial shadow
+    float hl = 0.30 + 0.70 * clamp(dot(normalize(p - c + vec2(0.001)), normalize(vec2(-0.55, -0.84))) * 0.5 + 0.5, 0.0, 1.0);
+    put(acc, vec3(0.16, 0.16, 0.18) * (0.5 + hl), cov(rr - 283.0));       // bezel
+    put(acc, vec3(0.55, 0.56, 0.60) * hl, cov(abs(rr - 281.0) - 1.6));    // polished edge
+    put(acc, RED, cov(abs(rr - 287.0) - 0.9) * 0.85);                     // red pinstripe
+    put(acc, RED, exp(-abs(rr - 257.0) / 10.0) * 0.20);
+    put(acc, vec3(0.05, 0.05, 0.06), cov(rr - 265.0));                    // inner bezel ring
+    // shift lights: small segments embedded in the bezel top, centred on the
+    // dial's top (270 deg) and symmetric about it (owner, Dec 18 2026): the
+    // 13 segments span 232..308 deg with the middle segment centred at 270,
+    // and each segment is drawn centred in its cell so both ends of the
+    // strip carry the same gap (drawing only the cell's right half left the
+    // strip looking shifted to one side).
+    float segF = (a - 232.0) / 76.0;
+    float segCell = fract(segF * 13.0);
+    float inSeg = step(0.0, segF) * step(segF, 1.0) * step(253.0, rr) * step(rr, 261.0)
+                * step(0.225, segCell) * step(segCell, 0.775);
+    // 13 segments map evenly onto 0..8000 rpm: segment i lights when the
+    // needle reaches its number, i.e. centre (i+0.5)/13 of full scale
+    // (~615 rpm per segment; 5800 rpm lights 9, 7200 lights 12).
+    float lit = step((floor(segF * 13.0) + 0.5) / 13.0, u_st.x);
+    float flash = u_st.z > 0.5 ? 1.0 : 0.0;
+    put(acc, vec3(0.34, 0.04, 0.05), inSeg * 0.95);                       // unlit dark red, visible so the whole centred strip reads
+    put(acc, mix(vec3(1.0, 0.10, 0.12), vec3(1.0, 0.35, 0.35), flash),
+        inSeg * max(lit, flash * step(0.0, u_st.x)));
+    put(acc, RED, inSeg * lit * exp(-abs(rr - 257.0) / 13.0) * 0.45);
+    // yellow face: radial gradient, centre bright, edge deep; inner rings
+    vec3 face = mix(vec3(1.00, 0.83, 0.04), vec3(0.98, 0.68, 0.00), pow(clamp(rr / 245.0, 0.0, 1.0), 2.2));
+    face += vec3(0.06, 0.05, 0.0) * exp(-length(p - c - vec2(-70.0, -80.0)) / 190.0);
+    put(acc, face, cov(rr - 245.0));
+    put(acc, vec3(0.82, 0.58, 0.0), cov(abs(rr - 151.0) - 0.9) * 0.55);
+    put(acc, vec3(0.82, 0.58, 0.0), cov(abs(rr - 157.0) - 0.7) * 0.40);
+    put(acc, vec3(0.78, 0.52, 0.0), cov(abs(rr - 243.0) - 1.6));
+    // ticks like the reference: hairline minors every 100 rpm, mediums every
+    // 500, long majors at each 1000 carrying the numerals; red zone 6.5..8 is
+    // a solid outer band with red majors, not segmented blocks
+    float inTick = step(0.0, f) * step(f, 1.0);
+    put(acc, RED, inTick * step(0.8125, f) * step(225.0, rr) * step(rr, 242.0) * 0.96);
+    put(acc, INK, tick(f, rr, 80.0, 270.0, 229.0, 240.0, 1.0) * 0.85);
+    put(acc, INK, tick(f, rr, 16.0, 270.0, 222.0, 240.0, 1.6) * 0.95);
+    put(acc, INK, tick(f, rr, 8.0, 270.0, 213.0, 242.0, 2.6));
+    put(acc, vec3(1.0, 0.06, 0.08), tick(f, rr, 8.0, 270.0, 213.0, 242.0, 2.6) * step(0.8125, f));
+    put(acc, INK, cov(abs(rr - 241.5) - 1.1) * inTick * 0.9);            // outer tick ring line
+    // needle: shadow, black body, red tip, red tail dot, metal hub
+    if (u_st.x >= 0.0) {
+        put(acc, vec3(0.25, 0.16, 0.0), needle(p, c + vec2(6.0, 8.0), u_st.x, 135.0, 270.0, 222.0, 40.0, 5.2) * 0.35);
+        put(acc, INK, needle(p, c, u_st.x, 135.0, 270.0, 227.0, 42.0, 5.2));
+        float na = radians(135.0 + clamp(u_st.x, 0.0, 1.0) * 270.0);
+        vec2 nd = vec2(cos(na), sin(na));
+        put(acc, RED, needle(p, c + nd * 151.0, u_st.x, 135.0, 270.0, 76.0, 0.0, 1.9));
+        put(acc, RED, cov(length(p - (c - nd * 50.0)) - 8.0));
+    }
+    // glass sheen over the face
+    float sheen = exp(-abs(dot(p - c, normalize(vec2(0.65, 1.0))) + 118.0) / 85.0);
+    put(acc, vec3(1.0, 0.98, 0.90), sheen * cov(rr - 245.0) * 0.13);
+    put(acc, vec3(1.0), exp(-abs(rr - 234.0) / 26.0) * sstep(0.2, 0.9, hl) * step(rr, 245.0) * 0.10);
+    put(acc, vec3(0.07, 0.07, 0.08), cov(rr - 30.0));
+    put(acc, vec3(0.45, 0.46, 0.50) * (0.5 + hl), cov(abs(rr - 30.0) - 1.6));
+    put(acc, vec3(0.20), cov(rr - 9.0));
+    put(acc, vec3(0.85), cov(length(p - c - vec2(-8.0, -10.0)) - 4.0) * 0.7);
+
+    // ---- right BC widget: page 0 the three gauges, page 1 now playing,
+    //      page 2 the hosted map (hole cut at the end) ----
+    float bc = u_pw.y;
+    if (bc < 0.5) {
+        acc = gauge(acc, p, vec2(1385.0, 185.0), 82.0, u_gv.x, 0.85);
+        acc = gauge(acc, p, vec2(1500.0, 310.0), 92.0, u_gv.y, 0.82);
+        acc = gauge(acc, p, vec2(1595.0, 450.0), 86.0, u_gv.z, 0.80);
+    } else if (bc < 1.5) {
+        // music page, no panel frame (owner, Dec 18 2026): the cover wash fills
+        // the cowl's whole right region -- inside the cowl outline (dH), clear of
+        // the dial bezel (rr), above the page dots. This is the dim red-black
+        // base under the wash (and the whole backdrop when nothing plays);
+        // paintCavallinoSail in hud.js masks the wash by this same region.
+        float dR = max(max(dH + 7.0, 295.0 - rr), max(1100.0 - p.x, p.y - 545.0));
+        vec3 pan = mix(vec3(0.055, 0.028, 0.042), vec3(0.006, 0.004, 0.010), sstep(60.0, 545.0, p.y));
+        pan += vec3(0.10, 0.02, 0.03) * exp(-abs(p.x - p.y * 0.6 - 1180.0) / 170.0);
+        put(acc, pan, cov(dR));
+        // cover-art frame behind the mediaart widget (1430,128,160x160)
+        float dArt = rbox(p, vec2(1510.0, 208.0), vec2(84.0, 84.0), 12.0);
+        put(acc, vec3(0.02, 0.02, 0.03), cov(dArt));
+        put(acc, RED, cov(abs(dArt + 1.0) - 1.0) * 0.9);
+    }
+    // map page (bc 2) draws no panel at all: the region is cut see-through below
+    // BC page dots under the right widget
+    for (int i = 0; i < 3; i++) {
+        vec2 dc = vec2(1478.0 + float(i) * 32.0, 562.0);
+        float on = abs(bc - float(i)) < 0.5 ? 1.0 : 0.0;
+        put(acc, mix(vec3(0.30, 0.32, 0.38), RED, on), cov(length(p - dc) - (4.0 + on * 1.5)));
+    }
+    // G-force circle, lower left inside the cowl: ring, cross, live dot
+    vec2 gc = vec2(318.0, 500.0);
+    float gd = length(p - gc);
+    put(acc, vec3(0.03, 0.04, 0.07), cov(gd - 34.0) * 0.9);
+    put(acc, vec3(0.75, 0.78, 0.84), cov(abs(gd - 34.0) - 1.0) * 0.9);
+    put(acc, vec3(0.40, 0.43, 0.50), cov(abs(gd - 18.0) - 0.7) * 0.7);
+    put(acc, vec3(0.40, 0.43, 0.50), cov(segD(p, gc + vec2(-34.0, 0.0), gc + vec2(34.0, 0.0)) - 0.7) * 0.7);
+    put(acc, vec3(0.40, 0.43, 0.50), cov(segD(p, gc + vec2(0.0, -34.0), gc + vec2(0.0, 34.0)) - 0.7) * 0.7);
+    vec2 gdot = gc + vec2(clamp(u_gv.w, -1.0, 1.0), clamp(u_pw.x, -1.0, 1.0)) * 30.0;
+    put(acc, RED, exp(-length(p - gdot) / 12.0) * 0.5);
+    put(acc, vec3(1.0, 0.25, 0.25), cov(length(p - gdot) - 4.5));
+
+    // ---- drive-mode bar: thin red lines on carbon, pill highlight follows mode ----
+    float dBar = rbox(p, vec2(960.0, 608.0), vec2(478.0, 24.0), 24.0);
+    put(acc, mix(vec3(0.035, 0.04, 0.055), vec3(0.005, 0.005, 0.01), sstep(584.0, 632.0, p.y)), cov(dBar));
+    put(acc, RED, cov(abs(dBar + 1.0) - 0.9) * 0.85);
+    put(acc, RED, exp(-abs(dBar) / 8.0) * 0.15);
+    if (u_st.y >= 0.0) {
+        float hx = 620.0 + u_st.y * 170.0;
+        float dHi = rbox(p, vec2(hx, 608.0), vec2(80.0, 20.0), 20.0);
+        put(acc, RED, cov(dHi) * 0.30);
+        put(acc, RED, exp(-abs(dHi) / 6.0) * 0.40);
+        put(acc, vec3(1.0, 0.16, 0.18), cov(abs(dHi + 1.0) - 1.3));
+        put(acc, RED, cov(segD(p, vec2(hx - 9.0, 580.0), vec2(hx, 570.0)) - 1.6));
+        put(acc, RED, cov(segD(p, vec2(hx, 570.0), vec2(hx + 9.0, 580.0)) - 1.6));
+    }
+
+    // ---- bottom row: gradient, thin red line, fuel segments, slanted dividers ----
+    float dStrip = max(max(hp2(p, vec2(205.0, 652.0), vec2(1715.0, 652.0)),
+                           hp2(p, vec2(1715.0, 652.0), vec2(1765.0, 720.0))),
+                       max(hp2(p, vec2(1765.0, 720.0), vec2(155.0, 720.0)),
+                           hp2(p, vec2(155.0, 720.0), vec2(205.0, 652.0))));
+    put(acc, vec3(0.0), exp(-max(dStrip, 0.0) / 18.0) * step(0.0, dStrip) * 0.6);
+    put(acc, carbon * 1.2 + vec3(0.014, 0.015, 0.020), cov(dStrip));
+    put(acc, vec3(0.55, 0.02, 0.04), exp(-abs(p.y - 700.0) / 30.0) * cov(dStrip) * 0.18);
+    put(acc, RED, cov(abs(dStrip + 1.0) - 0.8) * 0.9);
+    put(acc, RED, exp(-abs(dStrip) / 7.0) * 0.22);
+    float fk;
+    put(acc, segBarCol(p, 268.0, 402.0, 694.0, 6.0, 10.0, u_st.w, fk), fk);
+    float vdiv = 9e3;
+    vdiv = min(vdiv, segD(p, vec2(518.0, 656.0), vec2(492.0, 716.0)));
+    vdiv = min(vdiv, segD(p, vec2(788.0, 656.0), vec2(762.0, 716.0)));
+    vdiv = min(vdiv, segD(p, vec2(1138.0, 656.0), vec2(1112.0, 716.0)));
+    vdiv = min(vdiv, segD(p, vec2(1472.0, 656.0), vec2(1468.0, 716.0)));
+    put(acc, vec3(0.55, 0.10, 0.12), cov(vdiv - 0.8) * 0.85);
+
+    vec4 scene = finP(acc);
+    // BMW's gear-letter window in the bottom strip stays uncovered (x1380..1460):
+    // covering it makes BMW draw a black box over the panel (visible.js)
+    if (p.y >= 652.0 && p.x >= 1380.0 && p.x < 1460.0) scene.a = 0.0;
+    // BC map page, no frame (owner, Dec 18 2026): cut the cowl's whole right
+    // region see-through for the hosted Waze map -- the same region the music
+    // wash fills (inside the cowl, clear of the dial, above the page dots),
+    // so the map itself takes the streamlined shape. u_hole is only the gate;
+    // its rect is the region's bounding box for hosting the map layer.
+    if (u_hole.z > 0.0) {
+        float dR = max(max(dH + 7.0, 295.0 - rr), max(1100.0 - p.x, p.y - 545.0));
+        scene.a *= clamp(dR + 0.5, 0.0, 1.0);
+    }
+    gl_FragColor = scene;
+}
+`;
+
+module.exports = { evo: EVO, evobars: EVOBARS, evbars: EVBARS, nline: NLINE, shiftpills: SHIFTPILLS, mpanel: MPANEL, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, runway: RUNWAY, cdash: CDASH, ldash: LDASH, gdash: GDASH, adash: ADASH, gtext: GTEXT, rdash: RDASH, rneedle: RNEEDLE, hfloor: HFLOOR, hdash: HDASH, gibase: GIBASE, giface: GIFACE, gineedle: GINEEDLE, gihv: GIHV, robase: ROBASE, ropod: ROPOD, rogear: ROGEAR, vibase: VIBASE, vitach: VITACH, mclassic: MCLASSIC, id8sport: ID8SPORT, sportnav: SPORTNAV, cavallino: CAVALLINO };

@@ -100,6 +100,18 @@ const THEMES = {
         ink: [255, 255, 255, 255], accent: [235, 20, 30, 255], well: [4, 35, 70, 255],
         label: [140, 185, 230, 255],
     },
+    // Cavallino (layout cavallino.json, owner's reference picture Dec 18 2026): yellow
+    // central tachometer, carbon ground, red rims. ink is the dial numerals' black.
+    cavallino: {
+        name: 'Cavallino',
+        fg: [255, 255, 255, 255], dim: [165, 168, 175, 255], track: [40, 40, 46, 255], arc: [235, 20, 30, 255],
+        glow: 0, stripe: false,
+        bar: { low: [235, 20, 30], mid: [235, 20, 30], high: [235, 20, 30], midAt: 'shift' },
+        rev: { from: [235, 20, 30], to: [235, 20, 30] },
+        bg: [0, 0, 0, 255], panel: [5, 5, 8, 255], line: [235, 20, 30, 255], head: [255, 255, 255, 255],
+        ink: [10, 10, 12, 255], accent: [235, 20, 30, 255], well: [5, 5, 8, 255],
+        label: [175, 178, 185, 255],
+    },
     // Sport (layout sport.json): BMW's Live Cockpit Sport view, blue speed and red revs round the map.
     // Extra roles: sblue / spink (the speed and rpm scale numbers), sred (the rpm caption).
     sportdash: {

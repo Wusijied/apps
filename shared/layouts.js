@@ -34,6 +34,7 @@ const TYPES = {
     mclassic: [],
     id8sport: [],
     sportnav: [],
+    cavallino: [],
     vdash: ['tach', 'segs'],
     cdash: ['tach'],
     ldash: ['arc'],

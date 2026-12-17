@@ -2,7 +2,7 @@
   "id": "cluster_themes",
   "title": "Cluster Themes",
   "description": "Redraws the instrument cluster with ID8 Sport, Sport Nav, GT3, M-style, Sport, Vector, Apex, Veloce, Circuit, Aero, Vetro, Hexa, Giallo, Rosso, Viaggio, M Classic and Runway themes, plus Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno and Ribbon, Shak (EVO)",
-  "version": "0.22.9",
+  "version": "0.23.0",
   "license": "GPL-3.0-only",
   "vendor": "custom",
   "loggingId": "OAC1",
@@ -205,6 +205,10 @@
           "Sport Nav"
         ],
         [
+          "cavallino",
+          "Cavallino"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -339,6 +343,10 @@
           "Sport Nav"
         ],
         [
+          "cavallino",
+          "Cavallino"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -459,6 +467,10 @@
           "Sport Nav"
         ],
         [
+          "cavallino",
+          "Cavallino"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -577,6 +589,10 @@
         [
           "sportnav",
           "Sport Nav"
+        ],
+        [
+          "cavallino",
+          "Cavallino"
         ],
         [
           "runway",
@@ -703,6 +719,10 @@
           "Sport Nav"
         ],
         [
+          "cavallino",
+          "Cavallino"
+        ],
+        [
           "runway",
           "Runway"
         ],
@@ -825,6 +845,10 @@
         [
           "sportnav",
           "Sport Nav"
+        ],
+        [
+          "cavallino",
+          "Cavallino"
         ],
         [
           "runway",

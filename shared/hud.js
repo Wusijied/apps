@@ -692,6 +692,66 @@ function paintSportNavSail(cover, w, h, gx, gy) {
     }
     return out;
 }
+
+// Cavallino now-playing (BC page 1): blurred cover wash filling the cowl's
+// whole right region with no panel frame (owner, Dec 18 2026), dimmed
+// red-black so white title/lyric read on top. The mask is the shader's own
+// region (CAVALLINO in shaders.js): inside the cowl outline cowlD (inset
+// 7 px), clear of the dial bezel (r326 round 960,298), x past 1100, above
+// the page dots (y545) -- so the wash meets the cowl's red rim and the
+// bezel arc and never spills past either.
+function _cavCowlD(px, py) {
+    const qx = px - 960, qy = py - 338;
+    const sstep = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+    const rx = 806 - 24 * sstep(338, 70, py);
+    const ry = qy < 0 ? 298 : 280, n = qy < 0 ? 4.1 : 3.3;
+    const tx = Math.abs(qx) / rx, ty = Math.abs(qy) / ry;
+    let d = (Math.pow(Math.pow(tx, n) + Math.pow(ty, n), 1 / n) - 1) * 268;
+    const smax = (a, b, k) => { const h = Math.min(1, Math.max(0, 0.5 + 0.5 * (a - b) / k)); return b + (a - b) * h + k * h * (1 - h); };
+    const smin = (a, b, k) => { const h = Math.min(1, Math.max(0, 0.5 + 0.5 * (b - a) / k)); return b + (a - b) * h - k * h * (1 - h); };
+    d = smax(d, py - 614, 26);
+    const bx = Math.max(Math.abs(px - 960) - (448 - 27), 0), by = Math.max(Math.abs(py - 608) - (27 - 27), 0);
+    const rbox = Math.sqrt(bx * bx + by * by) + Math.min(Math.max(Math.abs(px - 960) - 448, Math.abs(py - 608) - 27), 0) - 27;
+    return smin(d, rbox, 42);
+}
+function paintCavallinoSail(cover, w, h, gx, gy) {
+    const out = Buffer.alloc(w * h * 4, 0);
+    if (!cover || !cover.data || w < 2 || h < 2) return out;
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    if (!sw || !sh) return out;
+    gx = gx || 0; gy = gy || 0;
+    const scale = Math.max(w / sw, h / sh);
+    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
+    const img = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+        const sy0 = Math.round((y - oy) / scale);
+        for (let x = 0; x < w; x++) {
+            const sx0 = Math.round((x - ox) / scale);
+            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
+            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
+            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
+        }
+    }
+    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
+    let blur = _mcBoxBlur(img, w, h, r);
+    blur = _mcBoxBlur(blur, w, h, r);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const sx = gx + x, sy = gy + y;
+            const d = Math.max(_cavCowlD(sx, sy) + 7,
+                295 - Math.sqrt((sx - 960) * (sx - 960) + (sy - 308) * (sy - 308)),
+                1100 - sx, sy - 545);
+            if (d > 0) continue;
+            const p = (y * w + x) * 3, qq = (y * w + x) * 4;
+            const mask = Math.min(1, -d / 6);
+            out[qq]     = Math.round(blur[p]     * 0.66);
+            out[qq + 1] = Math.round(blur[p + 1] * 0.52);
+            out[qq + 2] = Math.round(blur[p + 2] * 0.58);
+            out[qq + 3] = Math.round(255 * mask * 0.88);
+        }
+    }
+    return out;
+}
 function paintMcBar(w, h, frac) {
     const out = Buffer.alloc(w * h * 4, 0);
     const cy = (h - 1) / 2, th = Math.max(1, Math.round(h * 0.22));   // track thickness
@@ -2562,6 +2622,8 @@ class HudApp {
                 if (tok === 'gFwd') return a + (v > 0 ? ' ACC' : ' BRK');
                 return a + ((v > 0) !== (this.setting('gFlipLat') === true) ? ' L' : ' R');
             }
+            case 'gTotal': { const la = this._raw('gLat'), lo = this._raw('gLong');
+                return isNum(la) || isNum(lo) ? Math.hypot(isNum(la) ? la : 0, isNum(lo) ? lo : 0).toFixed(2) : '--'; }
             case 'gBest': return this.gBest.total > 0 ? this.gBest.total.toFixed(2) : '--';
             case 'gMax': return this._gRange(null).toFixed(1);
             case 'rpm': case 'rpm10': return isNum(this.rpmShown) ? String(this.rpmShown) : (tok === 'rpm' ? '--' : '----');
@@ -3107,6 +3169,14 @@ class HudApp {
             const [redFrom] = this._redMarks(MVIEW_RPM);
             c.uniform(ref, 'u_st', [-1, redFrom, 0, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, this._bcPageOf('sportnav'), 0]);
+        } else if (w.type === 'cavallino') {
+            // Cavallino: yellow central tachometer, side panels, three small gauges,
+            // manettino bar, self-drawn bottom row (shader CAVALLINO).
+            c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_st', [-1, -1, 0, 0]);
+            c.uniform(ref, 'u_gv', [-1, -1, -1, 0]);
+            c.uniform(ref, 'u_pw', [0, this._bcPageOf('cavallino'), 0, 0]);
+            c.uniform(ref, 'u_hole', this._hole(w));
         } else if (w.type === 'vdash') {
             // the bracket lines (target px): [x0, y0, x1, y1, width, brightness 0..1]
             const seg = [], segW = [];
@@ -4075,7 +4145,8 @@ class HudApp {
             if (!force && x.last === key) return;
             x.last = key;
             const paint = w.shape === 'id8pentagon' ? paintId8Sail
-                : w.shape === 'sportnavmap' ? paintSportNavSail : paintMcSail;
+                : w.shape === 'sportnavmap' ? paintSportNavSail
+                : w.shape === 'cavallino' ? paintCavallinoSail : paintMcSail;
             const pixels = visible ? paint(this.mediaCover, w.w, w.h, w.x, w.y) : Buffer.alloc(w.w * w.h * 4, 0);
             this._blitDiff(x, pixels);
         } else if (w.type === 'mcprog') {
@@ -4086,7 +4157,8 @@ class HudApp {
                 ? Math.round(Math.min(1, Math.max(0, e / this.media.total)) * 100) / 100 : -1;
             if (!force && x.last === frac) return;
             x.last = frac;
-            this._blitDiff(x, paintMcBar(w.w, w.h, frac));
+            // hidden (another BC page): blank, or the dim track would linger over it
+            this._blitDiff(x, visible ? paintMcBar(w.w, w.h, frac) : Buffer.alloc(w.w * w.h * 4, 0));
         } else if (w.type === 'atext') {
             if (!force && now - x.lastPaint < (w.rate || TEXT_MS)) return;
             const s = this._resolve(w.text);
@@ -4728,6 +4800,33 @@ class HudApp {
             x.last = key;
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, hole]);
             x.c.uniform(x.ref, 'u_gv', gv);
+        } else if (w.type === 'cavallino') {
+            const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
+            const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+            const boost = this._boost(), oil = this._raw('oil'), cool = this._raw('coolant'), fuel = this._raw('fuel');
+            // drive-mode bar segments: ECO PRO | COMFORT | ADAPTIVE | SPORT |
+            // SPORT PLUS (SPORT INDIVIDUAL lights SPORT, ECO variants ECO PRO)
+            const mode = this._token('mode');
+            const mani = mode.indexOf('ECO') === 0 ? 0 : mode.indexOf('ADAPTIVE') === 0 ? 2
+                : mode.indexOf('SPORT PLUS') === 0 ? 4 : mode.indexOf('SPORT') === 0 ? 3
+                : mode ? 1 : -1;
+            const st = [isNum(rpm) ? q(rpm / 8000) : -1, mani,
+                        this._shiftNow(now)[1] > 0.5 ? 1 : 0, isNum(fuel) ? q(fuel) : -1];
+            const glat = this._raw('gLat'), glon = this._raw('gLong');
+            const qs = (v) => Math.round(Math.min(1, Math.max(-1, v)) * 1000) / 1000;
+            const gv = [isNum(boost) ? q(boost / 2.0) : -1,
+                        isNum(oil) ? q((oil - 50) / 100) : -1,
+                        isNum(cool) ? q((cool - 40) / 90) : -1,
+                        isNum(glat) ? qs(glat / 1.2) : 0];
+            const page = this._bcPageOf('cavallino'), hole = this._hole(w);
+            const pw = [isNum(glon) ? qs(glon / 1.2) : 0, page, 0, 0];
+            const key = st.concat(gv, pw, hole).join('|');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_st', st);
+            x.c.uniform(x.ref, 'u_gv', gv);
+            x.c.uniform(x.ref, 'u_pw', pw);
+            x.c.uniform(x.ref, 'u_hole', hole);
         } else if (w.type === 'mdash') {
             const vals = x.gauges.map(([u, G]) => {
                 const v = G.signal ? this._raw(G.signal) : null;
