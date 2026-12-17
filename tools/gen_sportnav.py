@@ -75,20 +75,20 @@ textR(1833, 510, 240, "{{oil}} {{u:temp}}", "r_label", "fg")
 text(955, 619, 320, 28, "{{mode}}", "hx_mode", "fg")
 
 # ---- bottom row y652..720, centre 686: fuel icon, range, E [segments] F
-add(dict(type="icon", x=52, y=666, w=40, h=40, icon="fuel", color="fg", conn=1))
-textL(112, 686, 110, "{{range}}", "w_val", "fg")
-textL(228, 690, 52, "{{u:distLc}}", "m_badge", "dim")
-text(312, 686, 36, 28, "E", "m_badge", "fg")
-text(566, 686, 36, 28, "F", "m_badge", "fg")
+add(dict(type="icon", x=52, y=666, w=40, h=40, icon="fuel", color="fg", conn=1, stripRow="l"))
+textL(112, 686, 110, "{{range}}", "w_val", "fg", stripRow="l")
+textL(228, 690, 52, "{{u:distLc}}", "m_badge", "dim", stripRow="l")
+text(312, 686, 36, 28, "E", "m_badge", "fg", stripRow="l")
+text(566, 686, 36, 28, "F", "m_badge", "fg", stripRow="l")
 # car top, centre
-# mode and selector letter
-text(1445, 686, 60, 27, "{{stage}}", "b_gear", "fg")
+# BMW's own gear letter shows through the shader's window x1380..1460 (covering
+# it makes BMW draw a black box over the panel), so no {{stage}} widget here.
 # coolant icon + value, divider (shader, x1702), outside temperature
-add(dict(type="icon", x=1548, y=664, w=44, h=44, icon="therm", color="fg", conn=1))
-textL(1602, 686, 96, "{{coolant}}", "w_val", "fg")
-textL(1696, 690, 34, "{{u:temp}}", "m_label_lg", "dim")
-textL(1752, 686, 76, "{{ambient}}", "w_val", "fg")
-textL(1828, 690, 52, "{{u:temp}}", "m_label_lg", "dim")
+add(dict(type="icon", x=1548, y=664, w=44, h=44, icon="therm", color="fg", conn=1, stripRow="r"))
+textL(1602, 686, 96, "{{coolant}}", "w_val", "fg", stripRow="r")
+textL(1696, 690, 34, "{{u:temp}}", "m_label_lg", "dim", stripRow="r")
+textL(1752, 686, 76, "{{ambient}}", "w_val", "fg", stripRow="r")
+textL(1828, 690, 52, "{{u:temp}}", "m_label_lg", "dim", stripRow="r")
 
 layout = {"schemaVersion": 2, "name": "Sport Nav", "theme": "sportnav", "mapLive": True,
           "_about": "Sport Nav, from the owner's reference picture (Dec 16 2026), measured x1.373: "

@@ -4847,6 +4847,9 @@ void main() {
     }
     c = band(aR, u_rb, u_rev, u_zone.y, u_redFrom, u_hy, vec3(7.0, u_rb.y + 5.0, u_rb.y + 17.0), u_peak, c);
     c = band(aS, u_sb, u_speed, 0.0, u_szone, vec4(0.0), vec3(8.0, u_sb.y + 5.0, u_sb.y + 11.0), 0.0, c);      // (short ticks: the numbers sit close, the map window reaches lower)
+    // BMW's gear-letter window in the bottom strip stays uncovered (x1380..1460):
+    // covering it makes BMW draw a black box over the panel (visible.js)
+    if (p.y >= 652.0 && p.x >= 1380.0 && p.x < 1460.0) c.a = 0.0;
     gl_FragColor = c;
 }
 `;
@@ -5494,6 +5497,10 @@ void main() {
 
     vec4 scene = finP(acc);
     if (u_st.w > 0.5) scene.a *= smoothstep(-3.0, -0.5, dMap);
+    // BMW's gear-letter window in the bottom strip stays uncovered (x1380..1460,
+    // as in every other theme): covering it makes BMW draw a black box over the
+    // panel at x1406..1597, y342..419 (visible.js).
+    if (p.y >= 652.0 && p.x >= 1380.0 && p.x < 1460.0) scene.a = 0.0;
     gl_FragColor = scene;
 }
 `;
