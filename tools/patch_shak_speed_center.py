@@ -1,5 +1,6 @@
 """
-patch_shak_speed_center.py - keep the Shak (EVO) speed and gear readouts centred in both map states.
+patch_shak_speed_center.py - OBSOLETE (Dec 18 2026): the owner reverted Shak's map-up
+speed and gear readouts to their upstream right-panel places, so this patch now does nothing.
 
     python3 tools/patch_shak_speed_center.py apps/cluster_themes/hud/layouts/shak.json
 
@@ -16,11 +17,7 @@ import sys
 DEFAULT = 'apps/cluster_themes/hud/layouts/shak.json'
 
 # the no-map centred widgets are the reference; the map-up widgets copy their geometry/font
-REF = {
-    'mspeed':      'speed',
-    'mspeed_unit': 'speed_unit',
-    'mgear':       'gear',
-}
+REF = {}  # was mspeed/mspeed_unit/mgear -> centred; reverted by the owner
 # only geometry + look are copied; keep the map-up widgets' id/toggle/text/sheet/conn
 COPY_KEYS = ('x', 'y', 'w', 'h', 'font', 'align', 'color', 'z')
 

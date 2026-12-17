@@ -116,17 +116,18 @@ evoUniforms.forEach((u) => {
 });
 
 
-// With the map up, the big speed and gear readouts must stay centred like the
-// baked preview, not stranded at the right edge (x=1470) as upstream ships them.
+// With the map up, the speed and gear readouts sit in the right panel at their
+// upstream places (owner, Dec 18 2026, reverting the 0.21.4 centring): speed
+// x1470 y282 in e_big, unit under it, gear centred on the shader's slanted
+// gear box at (1615,425).
 const byId = {};
 widgets.forEach((w) => { byId[w.id] = w; });
-[['speed', 'mspeed'], ['speed_unit', 'mspeed_unit'], ['gear', 'mgear']].forEach(([a, b]) => {
-    assert.ok(byId[a] && byId[b], 'both the plain and map-up readouts "' + a + '"/"' + b + '" must exist');
-    ['x', 'y', 'w', 'h'].forEach((k) => {
-        assert.strictEqual(byId[b][k], byId[a][k],
-            'map-up widget "' + b + '" has a different ' + k + ' than the centred "' + a + '"');
-    });
-});
+assert.deepStrictEqual([byId.mspeed.x, byId.mspeed.y, byId.mspeed.w, byId.mspeed.h, byId.mspeed.font],
+    [1470, 282, 290, 51, 'e_big'], 'map-up speed readout must sit in the right panel');
+assert.deepStrictEqual([byId.mspeed_unit.x, byId.mspeed_unit.y, byId.mspeed_unit.w, byId.mspeed_unit.h],
+    [1565, 336, 100, 27], 'map-up speed unit must sit under the speed');
+assert.deepStrictEqual([byId.mgear.x, byId.mgear.y, byId.mgear.w, byId.mgear.h], [1555, 404, 120, 42],
+    'map-up gear readout must sit in the right-panel gear box');
 
 console.log('shak: ' + widgets.length + ' widgets, ' + icons.length + ' icons, ' + fonts.size +
     ' fonts, ' + zooming.length + ' zooming numbers: the panel draws complete');
