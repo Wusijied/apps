@@ -43,3 +43,22 @@ for (const aim of [[0, 0], [1, 1], [0.5, 0.5]]) {
     const r = hud._mapHostRect(viaggio);
     assert(r.src_x >= 0 && r.src_y >= 0 && r.src_x + r.src_w <= 1088 && r.src_y + r.src_h <= 480);
 }
+
+// BC map page: the hole cuts open only while the map actually shows in the theme
+// ("mapUp"); on the page without hosted video the plate stays closed, or BMW's own
+// gauges show through (blue plate, giant gear letter, speed — car photo Dec 23 2026).
+// Wanting/hosting still follows the page alone, or the map could never come up.
+hud.themeName = 'id8sport';
+hud.bcPage = { id8sport: 3 };
+hud.activeLayout = { _bcPages: 4, widgets: [] };
+const bcWidget = { x: 0, y: 0, hole: [47, 106, 820, 476], holeWhen: 'bcPage:id8sport:3' };
+settings.mapUp = false;
+assert.strictEqual(hud._holePageOn(bcWidget), true, 'on the BC map page');
+assert.strictEqual(hud._holeOn(bcWidget), false, 'no video: hole stays closed');
+assert.deepStrictEqual(hud._hole(bcWidget), [0, 0, 0, 0]);
+settings.mapUp = true;
+assert.strictEqual(hud._holeOn(bcWidget), true, 'map showing: hole opens');
+assert.deepStrictEqual(hud._hole(bcWidget), [53, 112, 808, 464]);
+hud.bcPage = { id8sport: 0 };
+assert.strictEqual(hud._holeOn(bcWidget), false, 'other page: hole closed even with the map up');
+assert.strictEqual(hud._holePageOn(bcWidget), false);

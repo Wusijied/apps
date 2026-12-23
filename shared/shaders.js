@@ -4015,7 +4015,7 @@ uniform float u_val;       // revs, in thousands
 uniform float u_n;         // thousands on the scale
 uniform float u_redFrom;   // where the red zone starts, in thousands
 uniform float u_flash;
-uniform float u_bc;        // BC widget page index (0..3): 0 now playing, 1 trip, 2 average, 3 map
+uniform float u_bc;        // BC page (0 now playing, 1 trip, 2 average, 3 map) + 4 while the map shows in the theme
 uniform sampler2D u_font;
 uniform vec2 u_grid;
 uniform vec2 u_cell;
@@ -4178,11 +4178,13 @@ void main() {
     }
 
     // ---- the BC widget's page dots (four), at the foot of the left panel, x 318, gap 8, y 500 ----
-    //      u_bc carries the current page; the active dot is red, the others a dim blue-grey. Hidden on the map page.
-    if (u_bc < 2.5) {
+    //      u_bc carries the page (+ 4 while the map shows); the active dot is red, the others a
+    //      dim blue-grey. Hidden on the map page while the map shows; kept while waiting for it.
+    float bcPage = mod(u_bc, 4.0);
+    if (bcPage < 2.5 || u_bc < 3.5) {
         for (int i = 0; i < 4; i++) {
             float dx = length(p - vec2(300.0 + float(i) * 8.0, 500.0));
-            float on = 1.0 - step(0.5, abs(float(i) - u_bc));
+            float on = 1.0 - step(0.5, abs(float(i) - bcPage));
             c = mix(c, mix(vec3(0.28, 0.32, 0.40), u_red, on), cov(dx - 2.3));
         }
     }
@@ -4192,8 +4194,10 @@ void main() {
     //      leaning outer rail of the left bar (x = mix(u_bar.x, u_bar.z, t)). Everything inside it goes see-through
     //      so cluster-render's hosted map (there is a hole on this connection) fills the frame. A 2 px feather keeps
     //      the edge clean. The bright bars, rings and bottom row are all outside, so they stay.
+    //      Only while the map actually shows (u_bc >= 4): without hosted video an open frame
+    //      shows BMW's own gauges through the theme.
     float alpha = 1.0;
-    if (u_bc > 2.5) {
+    if (bcPage > 2.5 && u_bc > 3.5) {
         float t = clamp((p.y - u_barY.x) / (u_barY.y - u_barY.x), 0.0, 1.0);
         float rail = mix(u_bar.x, u_bar.z, t) - 4.0;          // just inside the left bar's outer edge
         float inside = step(30.0, p.x) * step(p.x, rail)
@@ -4645,7 +4649,9 @@ void main() {
     // page 3 — the BC map page: cut only the LEFT pentagon of the six-sided plate (the face left of
     // the g1 slant, where the BC widget sits) to a see-through window, so the hosted Waze map fills
     // that half of the frame while the right half keeps its gauges. max(dA, g1) = hexagon ∩ g1-left-half.
-    if (pg > 2.5) {
+    // u_gv.z is 1 only while the map actually shows in the theme; without hosted video the plate
+    // stays closed (an open hole shows BMW's own blue plate, gear letter and speed through it).
+    if (pg > 2.5 && u_gv.z > 0.5) {
         const vec2 L = vec2(47.4120, 382.6400), R = vec2(1311.8920, 308.7200);
         const float TOPY = 106.0, BOTY = 582.0, TL = 217.6520, BL = 224.3720, TR = 1193.1720, BR = 1158.4520;
         const float G1 = 867.2520;
@@ -4659,9 +4665,10 @@ void main() {
 
     // the BC page dots under the widget (source IS_WC.dots: x 330, y 500, DOTS.gap 12, four dots).
     // u_st.w carries the current page; the active dot is red, the others a dim blue-grey.
-    // Hidden on the map page so they don't sit on the map.
+    // Hidden on the map page while the map shows, so they don't sit on it; kept while the
+    // plate is still closed waiting for the map, so the page doesn't look stranded.
     vec4 dots = vec4(0.0);
-    if (pg < 2.5) {
+    if (pg < 2.5 || u_gv.z < 0.5) {
         for (int i = 0; i < 4; i++) {
             float dx = length(p - vec2(318.0 + float(i) * 8.0, 500.0));
             float on = 1.0 - step(0.5, abs(float(i) - u_st.w));

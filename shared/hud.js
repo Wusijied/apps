@@ -1500,7 +1500,7 @@ class HudApp {
     _wazeWant() {
         if (!this.waze) return;
         const bcHole = !!(this.activeLayout && this.activeLayout.widgets.some((w) =>
-            /^bcPage:/.test(String(w.holeWhen)) && this._holeAllowed(w) && this._holeOn(w)));
+            /^bcPage:/.test(String(w.holeWhen)) && this._holeAllowed(w) && this._holePageOn(w)));
         const on = !!(this.started && this.setting('mapInTheme') === true && (bcHole || this.mapLayout));
         this.waze.want(on);
         this._mapHost(on ? this.mapRect : null);
@@ -3692,16 +3692,27 @@ class HudApp {
     }
 
     /**
-     * Whether a widget's map hole is on. holeWhen: true | a bool setting name ("mapUp") |
-     * "bcPage:N" / "bcPage:<theme>:N" (on only while that theme's BC widget is on page N).
+     * Whether a BC map page is the current page (holeWhen "bcPage:N" / "bcPage:<theme>:N").
+     * This alone must NOT cut the window open: with no hosted video behind it the hole shows
+     * BMW's own gauges through the theme (blue plate, giant gear letter, speed — car photo
+     * Dec 23 2026). It only drives wanting/hosting the map in _wazeWant().
+     */
+    _holePageOn(w) {
+        const m = /^bcPage:(?:([\w]+):)?(\d+)$/.exec(String(w.holeWhen));
+        return !!m && this._bcPageOf(m[1] || w.holeTheme || null) === Number(m[2]);
+    }
+
+    /**
+     * Whether a widget's map hole is cut open. holeWhen: true | a bool setting name ("mapUp") |
+     * "bcPage:N" / "bcPage:<theme>:N" (that BC page AND the map actually showing in the theme,
+     * "mapUp": hosted and showing, waze.js — until then the theme's own plate stays closed).
      * The map-in-theme setting still gates the actual host in _wazeWant().
      */
     _holeOn(w) {
         const hw = w.holeWhen;
         if (hw === true) return true;
         if (typeof hw === 'string') {
-            const m = /^bcPage:(?:([\w]+):)?(\d+)$/.exec(hw);
-            if (m) return this._bcPageOf(m[1] || w.holeTheme || null) === Number(m[2]);
+            if (/^bcPage:/.test(hw)) return this._holePageOn(w) && this.setting('mapUp') === true;
             return this.setting(hw) === true;
         }
         return false;
@@ -4330,12 +4341,15 @@ class HudApp {
             // cuts the whole left frame open for the hosted Waze map. Include the page in the key so a BC press
             // re-uploads u_bc even when the revs and gauges have not moved.
             const page = this._bcPageOf('runway');
-            const key = [vr, this.flash ? 1 : 0, page].concat(rv, mv).join('|');
+            // u_bc carries page + 4 while the map shows in the theme ("mapUp"): the shader cuts
+            // the left frame open on the map page only then, else BMW's gauges show through.
+            const bc = page + (this.setting('mapUp') === true ? 4 : 0);
+            const key = [vr, this.flash ? 1 : 0, bc].concat(rv, mv).join('|');
             if (!force && key === x.last) return;
             x.last = key;
             x.c.uniform(x.ref, 'u_val', [vr]);
             x.c.uniform(x.ref, 'u_flash', [this.flash ? 1 : 0]);
-            x.c.uniform(x.ref, 'u_bc', [page]);
+            x.c.uniform(x.ref, 'u_bc', [bc]);
             const ru = [], mu = [];
             rings.forEach((g, i) => ru.push(g ? g.cx - w.x : 0, g ? g.cy - w.y : 0, g ? g.r : 0, rv[i]));
             mtrs.forEach((m, i) => mu.push(m ? m.x - w.x : 0, m ? m.y - w.y : 0, m ? m.w : 0, mv[i]));
@@ -4712,7 +4726,10 @@ class HudApp {
             // the real-car BC pages (now playing / average / trip) never show the car; the drive box is
             // as wide as the mode name needs. The page index still feeds the dots and the widget rules.
             const page = this._bcPageOf('id8sport');
-            const car = 0;
+            // u_gv.z: the map is showing in the theme ("mapUp"). The shader cuts the left pentagon
+            // open on the map page only while this is 1; without hosted video the plate stays
+            // closed instead of showing BMW's own gauges through the hole.
+            const car = this.setting('mapUp') === true ? 1 : 0;
             const mode = this._token('mode') || '';
             // drive-mode box half width, fitted to the enlarged m_label_lg glyphs (~26 px per uppercase
             // letter plus 16 px of margin): COMFORT -> ~98 px half width, i.e. a 196 px-wide box.
