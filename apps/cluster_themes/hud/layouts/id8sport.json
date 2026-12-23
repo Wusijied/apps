@@ -460,7 +460,7 @@
       "font": "m_tiny",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w31"
@@ -475,7 +475,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w32"
@@ -490,7 +490,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w33"
@@ -505,7 +505,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w34"
@@ -520,7 +520,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w35"
@@ -535,7 +535,7 @@
       "font": "m_tiny",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w36"
@@ -550,7 +550,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w37"
@@ -565,7 +565,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w38"
@@ -580,7 +580,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w39"
@@ -595,7 +595,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "center",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:1",
       "z": 5,
       "id": "w40"
@@ -610,7 +610,7 @@
       "font": "m_label",
       "color": "fg",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w41"
@@ -625,7 +625,7 @@
       "font": "m_label",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w42"
@@ -640,7 +640,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w43"
@@ -655,7 +655,7 @@
       "font": "m_label",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w44"
@@ -670,7 +670,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w45"
@@ -685,7 +685,7 @@
       "font": "m_label",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w46"
@@ -700,7 +700,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w47"
@@ -715,7 +715,7 @@
       "font": "m_label",
       "color": "dim",
       "align": "left",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w48"
@@ -730,7 +730,7 @@
       "font": "m_num",
       "color": "fg",
       "align": "right",
-      "conn": 1,
+      "conn": 2,
       "showWhen": "bcPage:id8sport:2",
       "z": 5,
       "id": "w49"

@@ -549,6 +549,32 @@ function _mcTopAt(x) {
     if (x < MC_TOP_EDGE[0][0]) return -Infinity;  // left of the rim: the rev band / inner arc governs
     return _mcSplineAt(x, MC_TOP_EDGE);
 }
+// The cover wash, blurred at HALF resolution (Dec 23 2026): the wash is a soft
+// backdrop, so painting it at 410x238 and sampling it 2x up is visually the
+// same blur, but the Float32 image + two box-blur passes cost a quarter of
+// the memory (the ID8 wash alone was ~20-28 MB transient at 820x476, inside
+// a rebuild, on a Node 8 car unit that releases lazily). Returns
+// { data, w, h } at half size; painters sample data[(y>>1)*w + (x>>1)].
+function _mcWash(cover, w, h) {
+    const bw = Math.max(2, Math.round(w / 2)), bh = Math.max(2, Math.round(h / 2));
+    const src = cover.data, sw = cover.width, sh = cover.height;
+    const scale = Math.max(bw / sw, bh / sh);
+    const dw = sw * scale, dh = sh * scale, ox = (bw - dw) / 2, oy = (bh - dh) / 2;
+    const img = new Float32Array(bw * bh * 3);
+    for (let y = 0; y < bh; y++) {
+        const sy0 = Math.round((y - oy) / scale);
+        for (let x = 0; x < bw; x++) {
+            const sx0 = Math.round((x - ox) / scale);
+            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
+            const sp = (sy0 * sw + sx0) * 4, dp = (y * bw + x) * 3;
+            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
+        }
+    }
+    const r = Math.max(2, Math.round(Math.min(bw, bh) * 0.022));
+    let blur = _mcBoxBlur(img, bw, bh, r);
+    blur = _mcBoxBlur(blur, bw, bh, r);
+    return { data: blur, w: bw, h: bh };
+}
 function paintMcSail(cover, w, h, gx, gy) {
     const out = Buffer.alloc(w * h * 4, 0);
     if (!cover || !cover.data || w < 2 || h < 2) return out;
@@ -556,22 +582,7 @@ function paintMcSail(cover, w, h, gx, gy) {
     if (!sw || !sh) return out;
     gx = gx || 0; gy = gy || 0;
     // cover-fit: scale the square art to FILL w*h (crop the overflow), centered — no distortion.
-    const scale = Math.max(w / sw, h / sh);
-    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
-    const img = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-        const sy0 = Math.round((y - oy) / scale);
-        for (let x = 0; x < w; x++) {
-            const sx0 = Math.round((x - ox) / scale);
-            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
-            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
-            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
-        }
-    }
-    // Blur the ART only (moderate radius); the silhouette is cut by the unblurred alpha mask below.
-    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));   // ≈11 px
-    let blur = _mcBoxBlur(img, w, h, r);
-    blur = _mcBoxBlur(blur, w, h, r);
+    const wash = _mcWash(cover, w, h), blur = wash.data, bw = wash.w;
     // Precompute the two boundaries per row/column (avoid interpolating inside the pixel loop).
     const rowLip = new Float32Array(h), rowInner = new Float32Array(h), colTop = new Float32Array(w);
     for (let y = 0; y < h; y++) {
@@ -586,7 +597,7 @@ function paintMcSail(cover, w, h, gx, gy) {
         // soft fade at the two open ends; bottom clears the "1/min x1000" label along the dial base
         const endFade = Math.min(1, vy / 0.04, (1 - vy) / 0.12);
         for (let x = 0; x < w; x++) {
-            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            const sx = gx + x, sy = gy + y, p = ((y >> 1) * bw + (x >> 1)) * 3, q = (y * w + x) * 4;
             if (sx < inner || sx > lip || sy < colTop[x]) continue;   // never cross the top rim
             // no bite for the corner oil gauge (owner restored this look Dec 17 2026):
             // the wash fills the crescent whole and tints the gauge corner
@@ -610,28 +621,14 @@ function paintId8Sail(cover, w, h, gx, gy) {
     const src = cover.data, sw = cover.width, sh = cover.height;
     if (!sw || !sh) return out;
     gx = gx || 0; gy = gy || 0;
-    const scale = Math.max(w / sw, h / sh);
-    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
-    const img = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-        const sy0 = Math.round((y - oy) / scale);
-        for (let x = 0; x < w; x++) {
-            const sx0 = Math.round((x - ox) / scale);
-            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
-            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
-            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
-        }
-    }
-    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
-    let blur = _mcBoxBlur(img, w, h, r);
-    blur = _mcBoxBlur(blur, w, h, r);
+    const wash = _mcWash(cover, w, h), blur = wash.data, bw = wash.w;
     const hp = (px, py, ax, ay, bx, by) => {
         const dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
         return ((px - ax) * dy - (py - ay) * dx) / len;
     };
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            const sx = gx + x, sy = gy + y, p = ((y >> 1) * bw + (x >> 1)) * 3, q = (y * w + x) * 4;
             const dA = Math.max(106 - sy, sy - 582,
                 hp(sx, sy, 47.412, 382.64, 217.652, 106),
                 hp(sx, sy, 1193.172, 106, 1311.892, 308.72),
@@ -640,11 +637,14 @@ function paintId8Sail(cover, w, h, gx, gy) {
             const g1 = (sx + (sy - 106) * 0.563 - 867.252) * 0.8718;   // 1/sqrt(1+0.563^2)
             const d = Math.max(dA, g1);
             if (d > 0) continue;
-            const mask = Math.min(1, -d / 6);
-            out[q]     = Math.round(blur[p]     * 0.58);
-            out[q + 1] = Math.round(blur[p + 1] * 0.62);
-            out[q + 2] = Math.round(blur[p + 2] * 0.74);
-            out[q + 3] = Math.round(255 * mask * 0.85);
+            // brighter and tighter to the frame than the other washes (Dec 23 2026):
+            // at 0.58-0.74 RGB / 0.85 alpha / 6 px feather a dark cover over the
+            // deep-blue plate read as "not filling the pentagon"
+            const mask = Math.min(1, -d / 3);
+            out[q]     = Math.round(blur[p]     * 0.72);
+            out[q + 1] = Math.round(blur[p + 1] * 0.75);
+            out[q + 2] = Math.round(blur[p + 2] * 0.82);
+            out[q + 3] = Math.round(255 * mask * 0.95);
         }
     }
     return out;
@@ -658,28 +658,14 @@ function paintSportNavSail(cover, w, h, gx, gy) {
     const src = cover.data, sw = cover.width, sh = cover.height;
     if (!sw || !sh) return out;
     gx = gx || 0; gy = gy || 0;
-    const scale = Math.max(w / sw, h / sh);
-    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
-    const img = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-        const sy0 = Math.round((y - oy) / scale);
-        for (let x = 0; x < w; x++) {
-            const sx0 = Math.round((x - ox) / scale);
-            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
-            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
-            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
-        }
-    }
-    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
-    let blur = _mcBoxBlur(img, w, h, r);
-    blur = _mcBoxBlur(blur, w, h, r);
+    const wash = _mcWash(cover, w, h), blur = wash.data, bw = wash.w;
     const hp = (px, py, ax, ay, bx, by) => {
         const dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
         return ((px - ax) * dy - (py - ay) * dx) / len;
     };
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-            const sx = gx + x, sy = gy + y, p = (y * w + x) * 3, q = (y * w + x) * 4;
+            const sx = gx + x, sy = gy + y, p = ((y >> 1) * bw + (x >> 1)) * 3, q = (y * w + x) * 4;
             const d = Math.max(137 - sy, sy - 597, 8 - sx,
                 hp(sx, sy, 1208, 137, 961, 597));
             if (d > 0) continue;
@@ -720,21 +706,7 @@ function paintCavallinoSail(cover, w, h, gx, gy) {
     const src = cover.data, sw = cover.width, sh = cover.height;
     if (!sw || !sh) return out;
     gx = gx || 0; gy = gy || 0;
-    const scale = Math.max(w / sw, h / sh);
-    const dw = sw * scale, dh = sh * scale, ox = (w - dw) / 2, oy = (h - dh) / 2;
-    const img = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-        const sy0 = Math.round((y - oy) / scale);
-        for (let x = 0; x < w; x++) {
-            const sx0 = Math.round((x - ox) / scale);
-            if (sx0 < 0 || sx0 >= sw || sy0 < 0 || sy0 >= sh) continue;
-            const sp = (sy0 * sw + sx0) * 4, dp = (y * w + x) * 3;
-            img[dp] = src[sp]; img[dp + 1] = src[sp + 1]; img[dp + 2] = src[sp + 2];
-        }
-    }
-    const r = Math.max(3, Math.round(Math.min(w, h) * 0.022));
-    let blur = _mcBoxBlur(img, w, h, r);
-    blur = _mcBoxBlur(blur, w, h, r);
+    const wash = _mcWash(cover, w, h), blur = wash.data, bw = wash.w;
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
             const sx = gx + x, sy = gy + y;
@@ -742,7 +714,7 @@ function paintCavallinoSail(cover, w, h, gx, gy) {
                 295 - Math.sqrt((sx - 960) * (sx - 960) + (sy - 308) * (sy - 308)),
                 1100 - sx, sy - 545);
             if (d > 0) continue;
-            const p = (y * w + x) * 3, qq = (y * w + x) * 4;
+            const p = ((y >> 1) * bw + (x >> 1)) * 3, qq = (y * w + x) * 4;
             const mask = Math.min(1, -d / 6);
             out[qq]     = Math.round(blur[p]     * 0.66);
             out[qq + 1] = Math.round(blur[p + 1] * 0.52);
@@ -1044,7 +1016,7 @@ class HudApp {
         this.slotBumps = {};             // { slot id: sensor id }: a hot temperature shown there for now (smart_temps.js)
         this._setupVehicleData();
         this._bcLoadPages();             // the saved BC pages per theme
-        this.layouts.onChange(() => this._rebuild());
+        this.layouts.onChange(() => this._rebuildSoon());
         ctx.settings.onChange((key) => {
             // a theme or layout picked anywhere (the page asks first, the kit's All settings list doesn't): no longer stepping aside
             if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.screen.yielded) this.screen.release();
@@ -1052,7 +1024,7 @@ class HudApp {
             else if (key === 'bcPage') { this._bcLoadPages(); this._bcRepaint(); }
             else if (LIVE_KEYS.indexOf(key) >= 0) this.widgets.forEach((x) => { x.last = null; });
             else if (key === 'autoStart') { /* read by main.js at the next start only */ }
-            else if (key !== 'demo') this._rebuild(); else this._status();
+            else if (key !== 'demo') this._rebuildSoon(); else this._status();
         });
     }
 
@@ -2739,8 +2711,19 @@ class HudApp {
     /* ---------------- layers ---------------- */
 
     _rebuild() {
+        clearTimeout(this.rebuildSoonT); this.rebuildSoonT = null;
         this._guard('rebuild', () => this._rebuildInner());
         this._status();
+    }
+
+    /** Settings / layout-file changes arrive in bursts (a page saving several keys, a theme
+     *  pick touching layout + mode keys): coalesce them into one rebuild 200 ms after the
+     *  last change instead of a full layer teardown + re-upload per key (Dec 23 2026, theme
+     *  switching could stack rebuilds and OOM the app back to BMW's cluster). Direct
+     *  _rebuild() callers (boot, drive-mode change, vehicle state) stay immediate. */
+    _rebuildSoon() {
+        clearTimeout(this.rebuildSoonT);
+        this.rebuildSoonT = setTimeout(() => { this.rebuildSoonT = null; this._rebuild(); }, 200);
     }
 
     _rebuildInner() {
@@ -3169,10 +3152,13 @@ class HudApp {
             const [redFrom] = this._redMarks(MVIEW_RPM);
             c.uniform(ref, 'u_st', [-1, redFrom, 0, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, this._bcPageOf('sportnav'), 0]);
-        } else if (w.type === 'cavallino') {
-            // Cavallino: yellow central tachometer, side panels, three small gauges,
-            // manettino bar, self-drawn bottom row (shader CAVALLINO).
+        } else if (w.type === 'cavallino' || w.type === 'cavtach' || w.type === 'cavgauges' || w.type === 'cavbar') {
+            // Cavallino in four effect layers (base / tach / gauges / bar, shaders
+            // CAVALLINO / CAVTACH / CAVGAUGES / CAVBAR): one shader was 13,996
+            // inlined tokens, past the known-hold budget. All take the same live
+            // uniforms; the split layers also take their panel origin.
             c.uniform(ref, 'u_size', [w.w, w.h]);
+            c.uniform(ref, 'u_org', [w.x, w.y]);
             c.uniform(ref, 'u_st', [-1, -1, 0, 0]);
             c.uniform(ref, 'u_gv', [-1, -1, -1, 0]);
             c.uniform(ref, 'u_pw', [0, this._bcPageOf('cavallino'), 0, 0]);
@@ -3741,56 +3727,12 @@ class HudApp {
     _holeRadius(w) { return isNum(w.holeRadius) ? w.holeRadius : 28; }
 
     /**
-     * Diagnostic: dump every field the head unit sends for media, so we can find out whether it
-     * publishes lyrics and under what name. Each distinct field set is listed once; a field's value
-     * is printed whenever it changes (lyrics change line by line). Binary cover data is summarised,
-     * never printed. No effect on playback — logging only. Remove once the lyric field is known.
-     */
-    _mediaDiag(kind, v) {
-        const d = this._mediaDiagState || (this._mediaDiagState = { fields: {}, vals: {} });
-        const tag = kind + (v.sink === undefined ? '' : ':sink' + v.sink);
-        const keys = Object.keys(v);
-        const sig = keys.slice().sort().join(',');
-        if (!d.fields[sig]) {
-            d.fields[sig] = true;
-            this.log.info('media-diag ' + tag + ' FIELDS [' + keys.join(', ') + ']');
-        }
-        // flatten nested objects / arrays so a lyric hidden in e.g. lyrics: { lines: [..] } shows up.
-        // Binary cover bytes stay summarised. Depth and item count are capped to keep the log sane.
-        const flat = (o, pre, depth) => {
-            if (depth > 3) return;
-            Object.keys(o).forEach((k) => {
-                const val = o[k], path = pre ? pre + '.' + k : k;
-                if (Array.isArray(val)) {
-                    if (val.length && typeof val[0] === 'object') { flat(val[0], path + '[0]', depth + 1); return; }
-                    if (val.length && typeof val[0] === 'number') { d.vals[tag + '|' + path] = '<array ' + val.length + ' bytes>'; return; }
-                    const s = val.slice(0, 8).map((x) => (x && typeof x === 'object' ? '{' + Object.keys(x).join(',') + '}' : String(x))).join(' | ');
-                    this._mediaDiagVal(d, tag, path, s + (val.length > 8 ? ' …(+' + (val.length - 8) + ')' : ''));
-                } else if (val && typeof val === 'object') {
-                    flat(val, path, depth + 1);
-                } else {
-                    this._mediaDiagVal(d, tag, path, String(val));
-                }
-            });
-        };
-        flat(v, '', 0);
-    }
-
-    /** log a diagnostic value only when it changes (lyrics update line by line). */
-    _mediaDiagVal(d, tag, path, s) {
-        if (s.length > 300) s = s.slice(0, 300) + '…';
-        const cache = tag + '|' + path;
-        if (d.vals[cache] !== s) { d.vals[cache] = s; this.log.info('media-diag ' + tag + ' ' + path + ' = ' + s); }
-    }
-
-    /**
      * Now playing from HmiMediaState: playerMetadata (two lines tagged TITLE / ARTIST / ALBUM, or three
      * rows) and trackProgress (elapsed, total); front screen only (sink FRONT). CarPlay's
-     * currentItemMetadata supplies a cover file. Every field is also dumped to the log by _mediaDiag.
+     * currentItemMetadata supplies a cover file.
      */
     _mediaFeed(kind, v) {
         if (!v || typeof v !== 'object') return;
-        this._mediaDiag(kind, v);
         if (kind === 'mediaFile') {
             const file = CoverArt.coverFile(v);
             if (file) this.mediaArt.feedFile(file);
@@ -4800,7 +4742,7 @@ class HudApp {
             x.last = key;
             x.c.uniform(x.ref, 'u_st', [rFrac, rf, flash, hole]);
             x.c.uniform(x.ref, 'u_gv', gv);
-        } else if (w.type === 'cavallino') {
+        } else if (w.type === 'cavallino' || w.type === 'cavtach' || w.type === 'cavgauges' || w.type === 'cavbar') {
             const rpm = isNum(this.rpmF) ? this.rpmF : this._raw('rpm');
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const boost = this._boost(), oil = this._raw('oil'), cool = this._raw('coolant'), fuel = this._raw('fuel');

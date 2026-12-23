@@ -45,10 +45,16 @@ def textL(x, cy, tw, t, font, color="fg", **kw):
 def textR(x, cy, tw, t, font, color="fg", **kw):
     return text(x - tw / 2, cy, tw, t, font, color, "right", **kw)
 
-# ---- the whole look in one effect layer (connection 0), full panel height
+# ---- the look in four effect layers (connection 0): base full panel, then the
+#      tachometer, the three small gauges and the mode bar / bottom row over it.
+#      As one shader it was 13,996 inlined tokens, past the 8,748 known to hold
+#      on a car (tools/shader_budget.js); split, each layer is well under.
 add(dict(type="cavallino", **{"class": "content"}, z=0, x=0, y=0, w=W, h=H, conn=0,
          hole=[1100, 40, 680, 505], holeWhen="bcPage:cavallino:2", holeInset=0,
          holeAim=[0.5, 0.5], holeTheme="cavallino"))
+add(dict(type="cavtach", **{"class": "content"}, z=0, x=560, y=0, w=800, h=H, conn=0))
+add(dict(type="cavgauges", **{"class": "content"}, z=0, x=1240, y=50, w=500, h=530, conn=0))
+add(dict(type="cavbar", **{"class": "content"}, z=0, x=80, y=440, w=1760, h=280, conn=0))
 
 # ---- tachometer numerals 0..8 (the owner's car revs to 8000) at r185 round
 #      centre (960,308): 0 at 135 deg (lower left), sweep 270 deg clockwise.

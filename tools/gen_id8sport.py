@@ -163,31 +163,38 @@ slj(WC_X, 386, 340, 28, "{{mediaLyric:14}}", "v_title", "fg", "center", conn=1, 
 add(dict(type="mcprog", x=225, y=412, w=170, h=12, z=6, conn=1, showWhen=P0))  # bar x225..395
 text(430, 428, 60, 24, "{{mediaElapsed}}", "m_tiny", "dim", "right", conn=1, showWhen=P0, z=7)
 
+# Pages 1/2 text sits on connection 2, not 1 (Dec 23 2026): on conn 1 the
+# sheet packer merged the 820x476 cover wash with the POWER/TORQUE readouts
+# into one 1786x476 sheet and the layout needed 16.27 MiB of the 16 MiB pixel
+# memory, so switching to ID8 Sport could be refused / OOM-killed back to
+# BMW's cluster. On conn 2 (otherwise idle) the layout is ~8.4 MiB and the
+# wash keeps its own 820x476 sheet. The page 1/2 text (x190..470) overlaps
+# nothing on conn 1, so z order is unchanged in practice.
 # page 1 — AVERAGE: two scale bars, each a label over a hooked rule and three evenly spaced ticks
 #      below it. {{avgCons}} (L/100km, derived from fuel burned over distance) and {{avgSpeed}} are
 #      live values; the shader draws a small pointer on each rule at the value's position. Ticks are
 #      static labels (0/10/20 and 0/50/100) in the squared m_num font, as on the owner's photo.
-slm(WX0, 232, 200, 15, "l/100km", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-slj(WX1 - 90, 232, 90, 20, "{{avgCons}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+slm(WX0, 232, 200, 15, "l/100km", "m_tiny", "dim", "left", conn=2, showWhen=P1)
+slj(WX1 - 90, 232, 90, 20, "{{avgCons}}", "m_num", "fg", "right", conn=2, showWhen=P1)
 for lab, cx in (("0", WX0 + 14), ("10", WC_X), ("20", WX1 - 14)):
-    slj(cx, 288, max(40, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
-slm(WX0, 340, 200, 15, "km/h", "m_tiny", "dim", "left", conn=1, showWhen=P1)
-slj(WX1 - 96, 340, 96, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P1)
+    slj(cx, 288, max(40, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=2, showWhen=P1)
+slm(WX0, 340, 200, 15, "km/h", "m_tiny", "dim", "left", conn=2, showWhen=P1)
+slj(WX1 - 96, 340, 96, 20, "{{avgSpeed}}", "m_num", "fg", "right", conn=2, showWhen=P1)
 for lab, cx in (("0", WX0 + 14), ("50", WC_X), ("100", WX1 - 14)):
-    slj(cx, 396, max(44, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=1, showWhen=P1)
+    slj(cx, 396, max(44, len(lab) * 32), 24, lab, "m_num", "fg", "center", conn=2, showWhen=P1)
 
 # page 2 — TRIP: the caption over the rule, then this drive's live figures. All from the car's own
 #      data (elapsed moving time, distance, average speed, average consumption) so the page is never
 #      a dead '--' the way it was before.
-slm(WX0, 232, 280, 15, "TRIP", "m_label", "fg", "left", conn=1, showWhen=P2)
-slm(WX0, 292, 120, 21, "TIME", "m_label", "dim", "left", conn=1, showWhen=P2)
-slj(WX1 - 40, 292, 130, 30, "{{tripTime}}", "m_num", "fg", "right", conn=1, showWhen=P2)
-slm(WX0, 336, 120, 21, "DIST", "m_label", "dim", "left", conn=1, showWhen=P2)
-slj(WX1 - 40, 336, 130, 30, "{{tripDist}}", "m_num", "fg", "right", conn=1, showWhen=P2)
-slm(WX0, 380, 120, 21, "AVG", "m_label", "dim", "left", conn=1, showWhen=P2)
-slj(WX1 - 40, 380, 130, 30, "{{avgSpeed}}", "m_num", "fg", "right", conn=1, showWhen=P2)
-slm(WX0, 424, 120, 21, "CONS", "m_label", "dim", "left", conn=1, showWhen=P2)
-slj(WX1 - 40, 424, 130, 30, "{{avgCons}}", "m_num", "fg", "right", conn=1, showWhen=P2)
+slm(WX0, 232, 280, 15, "TRIP", "m_label", "fg", "left", conn=2, showWhen=P2)
+slm(WX0, 292, 120, 21, "TIME", "m_label", "dim", "left", conn=2, showWhen=P2)
+slj(WX1 - 40, 292, 130, 30, "{{tripTime}}", "m_num", "fg", "right", conn=2, showWhen=P2)
+slm(WX0, 336, 120, 21, "DIST", "m_label", "dim", "left", conn=2, showWhen=P2)
+slj(WX1 - 40, 336, 130, 30, "{{tripDist}}", "m_num", "fg", "right", conn=2, showWhen=P2)
+slm(WX0, 380, 120, 21, "AVG", "m_label", "dim", "left", conn=2, showWhen=P2)
+slj(WX1 - 40, 380, 130, 30, "{{avgSpeed}}", "m_num", "fg", "right", conn=2, showWhen=P2)
+slm(WX0, 424, 120, 21, "CONS", "m_label", "dim", "left", conn=2, showWhen=P2)
+slj(WX1 - 40, 424, 130, 30, "{{avgCons}}", "m_num", "fg", "right", conn=2, showWhen=P2)
 
 
 # ---- the bottom strip: BMW draws the range, the clock and the outside temperature under y ~652;
