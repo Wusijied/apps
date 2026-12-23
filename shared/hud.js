@@ -1150,7 +1150,7 @@ class HudApp {
     /** A setting's value, or its default when the saved value isn't one the schema allows. */
     setting(key) {
         // "mapUp": not saved, the Waze map is showing inside the theme now (the setting on, waze.js says so)
-        if (key === 'mapUp') return !!(this.waze && this.waze.up && this.ctx.settings.get('mapInTheme') === true);
+        if (key === 'mapUp') return !!(this.waze && this.waze.up && this.hostShown !== false && this.ctx.settings.get('mapInTheme') === true);
         if (key === 'mapHere') return !!this.mapLayout && this.setting('mapUp');
         if (key === 'uTemp') return this._us('temp') ? 'us' : 'metric';
         if (key === 'uPress') return this._us('pressure') ? 'us' : 'metric';
@@ -1386,6 +1386,12 @@ class HudApp {
         c.on('host', (target, ev) => {
             if (target !== 'map' || ci !== 0) return;
             this.log.info('cluster-render: the map ' + (ev.into ? 'hosted on ' + ev.into + ' at ' + ev.x + ',' + ev.y + ' ' + ev.w + 'x' + ev.h + (ev.shown === 0 ? ', shown nowhere' : '') : 'on its own slot'));
+            // Hosted but shown nowhere (owner photo Dec 23 2026, ID8 Sport): the video sits
+            // under BMW's own pentagon while the status file still says hosted, so the theme
+            // cut its plate open onto the stock cluster (blue pentagon, giant P). That is not
+            // live: keep the plate closed and let _status re-ask for the host until it shows.
+            if (ev.into && ev.shown === 0 && this.waze) this.waze.hostState('waiting', 'hosted but shown nowhere');
+            this.hostShown = !!(ev.into && ev.shown !== 0);
         });
         c.on('layer', (ref, state, reason) => {
             const key = ci + ':' + ref;
@@ -1887,6 +1893,16 @@ class HudApp {
     }
 
     _status() {
+        // Host retry: wanted and showing but the map never landed in the window (host waiting
+        // or shown nowhere). _mapHost only sends on a change, so without this a host that
+        // missed once stays missed and the stock cluster shows through the cut plate.
+        if (this.waze && this.waze.wanted && this.mapRect && !this.waze.up
+            && this.waze.st && this.waze.st.state === 'showing'
+            && Date.now() - (this.hostRetryAt || 0) > 15000) {
+            this.hostRetryAt = Date.now();
+            this.hostKey = null;   // force _mapHost to unhost + host again
+            this._mapHost(this.mapRect);
+        }
         // the Waze map's state rides along while that setting is on (and redraws the page's Map tab when it changes)
         const s = this.statusText() + (this.waze && this.setting('mapInTheme') === true ? '; Waze: ' + this.waze.info().text : '');
         const d = this.modeDiagLines().join('\n');

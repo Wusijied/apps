@@ -49,7 +49,7 @@ def textR(x, cy, tw, t, font, color="fg", **kw):
 #      tachometer, the three small gauges and the mode bar / bottom row over it.
 #      As one shader it was 13,996 inlined tokens, past the 8,748 known to hold
 #      on a car (tools/shader_budget.js); split, each layer is well under.
-add(dict(type="cavallino", **{"class": "content"}, z=0, x=0, y=0, w=W, h=H, conn=0,
+add(dict(type="cavallino", **{"class": "content"}, z=1, x=0, y=0, w=W, h=H, conn=0,
          hole=[1100, 40, 680, 505], holeWhen="bcPage:cavallino:2", holeInset=0,
          holeAim=[0.5, 0.5], holeTheme="cavallino"))
 add(dict(type="cavtach", **{"class": "content"}, z=0, x=560, y=0, w=800, h=H, conn=0))

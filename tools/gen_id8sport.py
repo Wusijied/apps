@@ -77,7 +77,7 @@ def slj(cx, cy, tw, th, t, font, color="fg", align="center", conn=0, **kw):
 # The hole covers the LEFT PENTAGON of the plate (the face left of the g1 slant, where the BC widget
 # sits): bounding box x 47..867, y 106..582. The shader's max(dA, g1) trims the map to that pentagon
 # so the right half of the plate keeps its gauges; the map does not fill the whole hexagon.
-add(dict(type="id8sport", **{"class": "content"}, z=0, x=0, y=0, w=W, h=720, conn=0,
+add(dict(type="id8sport", **{"class": "content"}, z=1, x=0, y=0, w=W, h=720, conn=0,
          hole=[47, 106, 820, 476], holeWhen="bcPage:id8sport:3", holeInset=0,
          holeAim=[0.5, 0.5], holeTheme="id8sport"))
 

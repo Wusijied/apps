@@ -62,3 +62,20 @@ assert.deepStrictEqual(hud._hole(bcWidget), [53, 112, 808, 464]);
 hud.bcPage = { id8sport: 0 };
 assert.strictEqual(hud._holeOn(bcWidget), false, 'other page: hole closed even with the map up');
 assert.strictEqual(hud._holePageOn(bcWidget), false);
+
+// Hosted but shown nowhere is not live (car photo Dec 23 2026, ID8 Sport: mirror strip
+// behind BMW's blue pentagon + giant P). The plate must stay closed and the host re-asked.
+const hudSrc = require('fs').readFileSync(path.join(__dirname, '../shared/hud.js'), 'utf8');
+assert(hudSrc.includes("this.hostShown !== false"), 'mapUp gated on host actually shown');
+assert(hudSrc.includes('hosted but shown nowhere'), 'shown=0 host event treated as waiting');
+assert(hudSrc.includes('this.hostKey = null'), 'host retry re-sends host');
+// BC hole layers sit at z 1 like the mapUp themes that host correctly, not z 0 under
+// BMW's own pentagon layer.
+for (const name of ['id8sport', 'cavallino', 'giallo', 'runway']) {
+    const layout = require('../apps/cluster_themes/hud/layouts/' + name + '.json');
+    for (const w of layout.widgets) {
+        if (w.hole && String(w.holeWhen).startsWith('bcPage:')) {
+            assert.strictEqual(w.z, 1, name + ' BC hole layer z=1');
+        }
+    }
+}

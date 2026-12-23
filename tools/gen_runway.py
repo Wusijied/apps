@@ -43,7 +43,7 @@ LINES = [
 # so the map fills the frame right up to the bar while the opaque bar covers the rest. A smaller hole would leave the
 # cut-open right side empty. holeAim 0.5/0.5 crops the map source around its centre (where the car sits), so the
 # blue position marker lands in the middle of the window rather than off to the left; it also zooms to fill the frame.
-W.append({'id': 'runway', 'type': 'runway', 'class': 'content', 'z': 0, 'x': 0, 'y': 0, 'w': 1920, 'h': 660,
+W.append({'id': 'runway', 'type': 'runway', 'class': 'content', 'z': 1, 'x': 0, 'y': 0, 'w': 1920, 'h': 660,
           'bars': list(BAR), 'barY': [BAR_Y[0], BAR_Y[1], MID], 'font': 'w_num2', 'rings': RINGS, 'mtrs': MTRS, 'lines': LINES,
           'hole': [30, 112, 710, 508], 'holeWhen': 'bcPage:runway:3', 'holeInset': 0,
           'holeAim': [0.5, 0.5], 'holeTheme': 'runway'})
