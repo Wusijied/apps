@@ -980,7 +980,8 @@ class HudApp {
         this.mapLive = false;            // the active layout opens and closes its map window without a rebuild
         this.mapRect = null;             // where the active layout hosts the map (_mapHostRect), null: no window
         this.hostKey = '';               // the map host sent (_mapHost), '' none
-        this.hostCi = null;              // the connection it went on
+        this.hostCi = null;
+        this.hostShown = false;          // host event shown!=0 seen; until then mapUp stays off, plate closed              // the connection it went on
         // the screen shared with the other app (screen.js): stepping aside while the driver gave it to the other one
         this.screen = new Screen(this.target === 'panel' ? 'cluster' : 'hud', ctx.dataDir, this.log,
             () => !!(this.started && this.activeName && this.activeName !== 'off'), () => this._guard('screen', () => this._rebuild()),
