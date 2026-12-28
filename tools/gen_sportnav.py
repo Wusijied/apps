@@ -2,19 +2,24 @@
 """Generate apps/cluster_themes/hud/layouts/sportnav.json.
 
 Sport Nav, from the owner's reference picture (Dec 16 2026), geometry measured
-off the 1398x524 picture x1.373: segmented rev bar x178..1634 y76..113 (red
-from 7), slant-edged map y137..597 on the left (the sportnav shader draws a
+off the 1398x524 picture x1.373: segmented rev bar x178..1634 y104..141 (red
+from 7), slant-edged map y165..625 on the left (the sportnav shader draws a
 procedural map, or cuts the polygon see-through for the hosted Waze map while
 mapUp), slanted deep-blue panel on the right with speed, gear, boost and oil
 temperature, the SPORT trapezoid badge x659..1099 y597..638, and the bottom
 row y652..720 (fuel/range, car, mode/stage, coolant, outside temperature).
 The shader draws every graphic; numerals, labels and icons are widgets here.
+Everything above the badge shifted down DY=28 on Dec 28 2026 (owner on-car:
+black gap under the red/blue bands; rev numerals 1 half-cut, 8 hidden by the
+cluster top arc mask — flat numerals, no arc, now 28px clear). Badge and
+bottom row unmoved; divider under map/panel moved with the layout.
 
     python3 tools/gen_sportnav.py apps/cluster_themes/hud/layouts/sportnav.json
 """
 import json, sys
 
 W, H = 1920, 720
+DY = 28  # whole upper layout down (see docstring); badge/bottom row stay
 
 w = []
 n = 0
@@ -49,31 +54,31 @@ def textR(x, cy, tw, t, font, color="fg", **kw):
 #      The map hole is the slant polygon's bounding box (x8..1298, the shader's
 #      mapD top corner); the shader trims it to the slant. It was 1200 wide
 #      (right edge x1208, the pre-shift slant), which left the triangle
-#      (1208,137)-(1298,137)-(1208,318) cut see-through with no hosted map
+#      (1208,165)-(1298,165)-(1208,346) cut see-through with no hosted map
 #      behind it: a black wedge at the map's top right (owner photo Dec 28).
 add(dict(type="sportnav", **{"class": "content"}, z=0, x=0, y=0, w=W, h=H, conn=0,
-         hole=[8, 137, 1290, 460], holeWhen="mapUp", holeInset=0,
+         hole=[8, 137 + DY, 1290, 460], holeWhen="mapUp", holeInset=0,
          holeAim=[0.5, 0.5], holeTheme="sportnav"))
 
 # ---- rev bar numerals 0..8, small, left-aligned over each segment boundary
-#      (bar x178..1634 in 8 segments of 182, y76..113)
+#      (bar x178..1634 in 8 segments of 182, y104..141); flat, no arc (owner)
 for i in range(9):
-    textL(178 + i * 182 - 2, 56, 44, str(i), "hx_num", "fg")  # cy56: numerals hug the bar (owner Dec 28: too high)
-textR(1634, 128, 170, "RPM x 1000", "hx_rpm", "dim")
+    textL(178 + i * 182 - 2, 56 + DY, 44, str(i), "hx_num", "fg")
+textR(1634, 128 + DY, 170, "RPM x 1000", "hx_rpm", "dim")
 
 # ---- speed, large italic at the panel's top right, unit beneath
-text(1627, 252, 360, 110, "{{speed}}", "ro_speed", "fg")
-text(1627, 332, 120, 28, "{{u:speedLc}}", "m_badge", "dim")
+text(1627, 252 + DY, 360, 110, "{{speed}}", "ro_speed", "fg")
+text(1627, 332 + DY, 120, 28, "{{u:speedLc}}", "m_badge", "dim")
 
 # ---- gear, bare number at the panel's lower left (picture centre 1208,453)
-text(1390, 470, 170, 78, "{{gearNum}}", "hx_speed", "fg")
+text(1390, 470 + DY, 170, 78, "{{gearNum}}", "hx_speed", "fg")
 
 # ---- boost and oil temperature: small label left, value right, thin segment
-#      bars in the shader at y446 / y529, x1531..1833
-textL(1531, 419, 150, "BOOST", "hx_lab", "label")
-textR(1833, 428, 240, "{{boost}} {{u:boostLc}}", "r_label", "fg")
-textL(1531, 501, 170, "OIL TEMP", "hx_lab", "label")
-textR(1833, 510, 240, "{{oil}} {{u:temp}}", "r_label", "fg")
+#      bars in the shader at y474 / y557, x1531..1833
+textL(1531, 419 + DY, 150, "BOOST", "hx_lab", "label")
+textR(1833, 428 + DY, 240, "{{boost}} {{u:boostLc}}", "r_label", "fg")
+textL(1531, 501 + DY, 170, "OIL TEMP", "hx_lab", "label")
+textR(1833, 510 + DY, 240, "{{oil}} {{u:temp}}", "r_label", "fg")
 
 # ---- BC page 1: now playing filling the whole map polygon (owner Dec 28:
 #      same as the other themes, sized up for the big frame). BC short press
@@ -82,20 +87,20 @@ textR(1833, 510, 240, "{{oil}} {{u:temp}}", "r_label", "fg")
 #      shut there. Wash = paintSportNavSail (shape sportnavmap), masked to
 #      the polygon; cover art 240px left, title/artist/lyric/progress right.
 P1 = "bcPage:sportnav:1"
-add(dict(type="mcover", shape="sportnavmap", x=8, y=137, w=1290, h=460, z=5, conn=1,
+add(dict(type="mcover", shape="sportnavmap", x=8, y=137 + DY, w=1290, h=460, z=5, conn=1,
          showWhen=P1 + "&media"))
-textL(420, 195, 340, "NOW PLAYING", "m_label", "label", showWhen=P1)
-add(dict(type="mediaart", x=110, y=217, w=240, h=240, z=6, conn=1, radius=12,
+textL(420, 195 + DY, 340, "NOW PLAYING", "m_label", "label", showWhen=P1)
+add(dict(type="mediaart", x=110, y=217 + DY, w=240, h=240, z=6, conn=1, radius=12,
          showWhen=P1 + "&media"))
-add(dict(type="icon", x=182, y=289, w=96, h=96, icon="note", color="accent", conn=1,
+add(dict(type="icon", x=182, y=289 + DY, w=96, h=96, icon="note", color="accent", conn=1,
          showWhen=P1 + "&!media"))
-textL(420, 262, 700, "{{mediaTitle}}", "v_title", "fg", showWhen=P1, glow=1, ellipsis=True)
-textL(420, 312, 700, "{{mediaArtist}}", "r_label", "label", showWhen=P1, ellipsis=True)
-textL(420, 392, 700, "{{mediaLyric:18}}", "v_title", "fg", showWhen=P1, glow=1, rate=240)
-add(dict(type="mcprog", x=420, y=470, w=560, h=12, z=6, conn=1, showWhen=P1))
-textL(420, 506, 110, "{{mediaElapsed}}", "r_label", "dim", showWhen=P1)
-textR(980, 506, 110, "{{mediaLeft}}", "r_label", "dim", showWhen=P1)
-text(700, 337, 460, 28, "NOTHING PLAYING", "hx_lab", "label", showWhen=P1 + "&!media")
+textL(420, 262 + DY, 700, "{{mediaTitle}}", "v_title", "fg", showWhen=P1, glow=1, ellipsis=True)
+textL(420, 312 + DY, 700, "{{mediaArtist}}", "r_label", "label", showWhen=P1, ellipsis=True)
+textL(420, 392 + DY, 700, "{{mediaLyric:18}}", "v_title", "fg", showWhen=P1, glow=1, rate=240)
+add(dict(type="mcprog", x=420, y=470 + DY, w=560, h=12, z=6, conn=1, showWhen=P1))
+textL(420, 506 + DY, 110, "{{mediaElapsed}}", "r_label", "dim", showWhen=P1)
+textR(980, 506 + DY, 110, "{{mediaLeft}}", "r_label", "dim", showWhen=P1)
+text(700, 337 + DY, 460, 28, "NOTHING PLAYING", "hx_lab", "label", showWhen=P1 + "&!media")
 
 # ---- SPORT badge word (shader draws trapezoid + checkered flag at x812..864)
 text(955, 619, 320, 28, "{{mode}}", "hx_mode", "fg")
@@ -119,7 +124,7 @@ textL(1828, 690, 52, "{{u:temp}}", "m_label_lg", "dim", stripRow="r")
 layout = {"schemaVersion": 2, "name": "Sport Nav", "theme": "sportnav", "mapLive": True,
           "_bcPages": 2,
           "_about": "Sport Nav, from the owner's reference picture (Dec 16 2026), measured x1.373: "
-                    "segmented rev bar x178..1634 y76..113 (red from 7), slant-edged map y137..597 "
+                    "segmented rev bar x178..1634 y104..141 (red from 7), slant-edged map y165..625 "
                     "(procedural streets, river, glowing route and arrow in the shader, cut "
                     "see-through for the hosted Waze map while mapUp), blue/red diagonal light "
                     "bands, slanted deep-blue panel with speed, gear, boost and oil temperature, "

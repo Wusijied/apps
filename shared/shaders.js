@@ -5287,10 +5287,13 @@ void main() {
 
 const SPORTNAV = `// Sport Nav: a navigation-led sport cluster (owner's reference picture, Dec 16 2026), geometry
 // measured off the 1398x524 picture x1.373. One whole-panel effect layer, GLSL ES 1.00, 1920x720.
-// Top: segmented rev bar x178..1634 y76..113, red from 7. Left: map polygon y137..597, right edge
-// slanting (1298,137)->(1069,597) (procedural streets / river / route / arrow; u_st.w cuts it
-// see-through for the hosted Waze map). Right: slanted panel (1387,158)->(1881,158)->(1881,545)->
-// (1835,590)->(1009,590) for speed, gear, boost and oil, split from the map by blue/red bands.
+// Top: segmented rev bar x178..1634 y104..141, red from 7. Left: map polygon y165..625, right edge
+// slanting (1298,165)->(1069,625) (procedural streets / river / route / arrow; u_st.w cuts it
+// see-through for the hosted Waze map). Right: slanted panel (1387,186)->(1881,186)->(1881,573)->
+// (1835,618)->(1009,618) for speed, gear, boost and oil, split from the map by blue/red bands.
+// Everything above the badge shifted down 28px Dec 28 2026 (owner on-car: black gap under
+// the red/blue bands, rev numerals 1 half-cut and 8 hidden by the cluster top arc mask;
+// numerals stay flat, no arc, and now sit 28px clear of it). Badge/bottom row unmoved.
 // SPORT badge x659..1099 y597..638. Bottom row y652..720: fuel segment bar and dividers here,
 // icons/text as widgets. Only live values come as uniforms.
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -5328,19 +5331,19 @@ float streets(float u, float spacing, float w) {
     return cov(d - w);
 }
 
-// map polygon: y137..597, left x8, right edge (1298,137)->(1069,597); the hosted
+// map polygon: y165..625, left x8, right edge (1298,165)->(1069,625); the hosted
 // map's hole rect is this polygon's bounding box (gen_sportnav.py), so the whole
 // polygon has map behind it — a narrower rect left a black triangle top right.
 float mapD(vec2 p) {
-    return max(max(137.0 - p.y, p.y - 597.0),
-               max(8.0 - p.x, hp(p, vec2(1298.0, 137.0), vec2(1069.0, 597.0))));
+    return max(max(165.0 - p.y, p.y - 625.0),
+               max(8.0 - p.x, hp(p, vec2(1298.0, 165.0), vec2(1069.0, 625.0))));
 }
-// right panel: (1387,158) -> (1881,158) -> (1881,545) -> (1835,590) -> (1009,590) -> up the slant
+// right panel: (1387,186) -> (1881,186) -> (1881,573) -> (1835,618) -> (1009,618) -> up the slant
 float panelD(vec2 p) {
-    return max(max(158.0 - p.y, p.y - 590.0),
-           max(max(hp(p, vec2(1430.0, 158.0), vec2(1881.0, 158.0)), p.x - 1881.0),
-           max(hp(p, vec2(1881.0, 545.0), vec2(1835.0, 590.0)),
-               hp(p, vec2(1215.0, 590.0), vec2(1430.0, 158.0)))));
+    return max(max(186.0 - p.y, p.y - 618.0),
+           max(max(hp(p, vec2(1430.0, 186.0), vec2(1881.0, 186.0)), p.x - 1881.0),
+           max(hp(p, vec2(1881.0, 573.0), vec2(1835.0, 618.0)),
+               hp(p, vec2(1215.0, 618.0), vec2(1430.0, 186.0)))));
 }
 
 vec4 fakeMap(vec2 p) {
@@ -5435,32 +5438,32 @@ void main() {
     float dMap = mapD(p);
     if (u_gv.z > 0.5) {
         vec3 plate = mix(vec3(0.006, 0.055, 0.15), vec3(0.002, 0.020, 0.06),
-                         clamp((p.x - 8.0) / 1290.0 * 0.6 + (p.y - 137.0) / 460.0 * 0.4, 0.0, 1.0));
+                         clamp((p.x - 8.0) / 1290.0 * 0.6 + (p.y - 165.0) / 460.0 * 0.4, 0.0, 1.0));
         plate += vec3(0.015, 0.08, 0.19) * exp(-abs(p.x - 420.0) / 160.0);
         put(acc, plate, cov(dMap) * 0.98);
     } else if (u_st.w < 0.5) {
-        vec4 m = finP(fakeMap(p));
+        vec4 m = finP(fakeMap(p - vec2(0.0, 28.0)));   // map art drawn in pre-shift coords
         m.a *= cov(dMap);
         acc = over(m, acc);
-        put(acc, vec3(0.0), (sstep(80.0, 8.0, p.x) * 0.55 + sstep(535.0, 597.0, p.y) * 0.35) * cov(dMap));
+        put(acc, vec3(0.0), (sstep(80.0, 8.0, p.x) * 0.55 + sstep(563.0, 625.0, p.y) * 0.35) * cov(dMap));
     }
     put(acc, CYAN, cov(abs(dMap + 1.0) - 0.8) * 0.55);
     // BC page dots, bottom left inside the polygon
-    float dot0 = cov(length(p - vec2(70.0, 565.0)) - 5.0);
-    float dot1 = cov(length(p - vec2(100.0, 565.0)) - 5.0);
+    float dot0 = cov(length(p - vec2(70.0, 593.0)) - 5.0);
+    float dot1 = cov(length(p - vec2(100.0, 593.0)) - 5.0);
     put(acc, CYAN, (u_gv.z > 0.5 ? dot1 : dot0) * 0.9);
     put(acc, vec3(0.35, 0.45, 0.60), (u_gv.z > 0.5 ? dot0 : dot1) * 0.55);
 
     // ---- blue / red diagonal light bands hugging the panel slant (edge s=1387) ----
-    float s = p.x + (p.y - 158.0) * 0.875;
-    float bandY = step(118.0, p.y) * step(p.y, 600.0);
+    float s = p.x + (p.y - 186.0) * 0.875;
+    float bandY = step(146.0, p.y) * step(p.y, 628.0);
     // picture: a WIDE deep-blue band left of the panel slant, then a thin red
     // line hugging the slant, black gap between them (panel edge s=1387)
     // picture: blue and red bands sit ADJACENT, hugging the map side, black
     // gap between the red band and the panel slant (s=1387)
     // the bands lean less than the panel slant: picture top centre x1208 at
-    // y137, bottom centre x947 at y597 -> slope 0.57, not the panel's 0.875
-    float sb = p.x + (p.y - 137.0) * 0.498;
+    // y165, bottom centre x947 at y625 -> slope 0.57, not the panel's 0.875
+    float sb = p.x + (p.y - 165.0) * 0.498;
     // translucent like the picture: solid colour at partial alpha, the map
     // streets show through; edges crisp, only a whisper of glow
     float blueStrip = smoothstep(1285.0, 1293.0, sb) * smoothstep(1341.0, 1333.0, sb);
@@ -5472,7 +5475,7 @@ void main() {
     // ---- the right panel ----
     float dP = panelD(p);
     vec3 panel = mix(vec3(0.006, 0.055, 0.15), vec3(0.002, 0.020, 0.06),
-                     clamp((p.x - 1009.0) / 872.0 * 0.6 + (p.y - 158.0) / 432.0 * 0.4, 0.0, 1.0));
+                     clamp((p.x - 1009.0) / 872.0 * 0.6 + (p.y - 186.0) / 432.0 * 0.4, 0.0, 1.0));
     panel += vec3(0.015, 0.08, 0.19) * exp(-abs(s - 1620.0) / 80.0);
     panel += vec3(0.018, 0.085, 0.19) * exp(-abs(s - 1950.0) / 46.0);   // sheen band at the right edge
     panel += vec3(0.012, 0.055, 0.13) * exp(-abs(s - 2080.0) / 30.0);
@@ -5483,50 +5486,58 @@ void main() {
     put(acc, CYAN, cov(abs(dP + 16.0) - 0.7) * 0.30);
     // boost / oil inset box lines
     float ln = 1e5;
-    ln = min(ln, segD(p, vec2(1531.0, 402.0), vec2(1852.0, 402.0)));
-    ln = min(ln, segD(p, vec2(1531.0, 402.0), vec2(1486.0, 488.0)));
-    ln = min(ln, segD(p, vec2(1486.0, 488.0), vec2(1852.0, 488.0)));
-    ln = min(ln, segD(p, vec2(1486.0, 488.0), vec2(1452.0, 562.0)));
-    ln = min(ln, segD(p, vec2(1452.0, 562.0), vec2(1840.0, 562.0)));
+    ln = min(ln, segD(p, vec2(1531.0, 430.0), vec2(1852.0, 430.0)));
+    ln = min(ln, segD(p, vec2(1531.0, 430.0), vec2(1486.0, 516.0)));
+    ln = min(ln, segD(p, vec2(1486.0, 516.0), vec2(1852.0, 516.0)));
+    ln = min(ln, segD(p, vec2(1486.0, 516.0), vec2(1452.0, 590.0)));
+    ln = min(ln, segD(p, vec2(1452.0, 590.0), vec2(1840.0, 590.0)));
     // the gear cell: hairline over the gear, slanted divider right of it (picture)
-    ln = min(ln, segD(p, vec2(1330.0, 402.0), vec2(1531.0, 402.0)));
-    ln = min(ln, segD(p, vec2(1452.0, 562.0), vec2(1531.0, 402.0)));
+    ln = min(ln, segD(p, vec2(1330.0, 430.0), vec2(1531.0, 430.0)));
+    ln = min(ln, segD(p, vec2(1452.0, 590.0), vec2(1531.0, 430.0)));
     put(acc, CYAN, exp(-ln / 4.5) * 0.35);                  // inset lines glow
     put(acc, CYAN, cov(ln - 0.8) * 0.7);
-    put(acc, CYAN, exp(-abs(p.y - 588.0) / 3.0) * step(1080.0, p.x) * step(p.x, 1860.0) * cov(dP) * 0.5);
+    put(acc, CYAN, exp(-abs(p.y - 616.0) / 3.0) * step(1080.0, p.x) * step(p.x, 1860.0) * cov(dP) * 0.5);
     float bk;
-    put(acc, segBarCol(p, 1531.0, 1833.0, 446.0, 5.5, 9.0, u_gv.x, bk), bk);
-    put(acc, segBarCol(p, 1531.0, 1833.0, 529.0, 5.5, 9.0, u_gv.y, bk), bk);
+    put(acc, segBarCol(p, 1531.0, 1833.0, 474.0, 5.5, 9.0, u_gv.x, bk), bk);
+    put(acc, segBarCol(p, 1531.0, 1833.0, 557.0, 5.5, 9.0, u_gv.y, bk), bk);
 
-    // ---- the segmented rev bar across the top: x178..1634, y76..113 ----
+    // ---- the segmented rev bar across the top: x178..1634, y104..141 ----
     // a parallelogram like the picture: top edge shifted 30px right of the
     // bottom, segment cuts parallel to the slanted ends
-    float dBar = max(max(76.0 - p.y, p.y - 113.0),
-                 max(hp(p, vec2(178.0, 113.0), vec2(208.0, 76.0)),
-                     hp(p, vec2(1664.0, 76.0), vec2(1634.0, 113.0))));
-    float t = (p.x - 178.0 - (113.0 - p.y) / 37.0 * 30.0) / 1456.0;
+    float dBar = max(max(104.0 - p.y, p.y - 141.0),
+                 max(hp(p, vec2(178.0, 141.0), vec2(208.0, 104.0)),
+                     hp(p, vec2(1664.0, 104.0), vec2(1634.0, 141.0))));
+    float t = (p.x - 178.0 - (141.0 - p.y) / 37.0 * 30.0) / 1456.0;
     float seg = floor(t * 8.0);
     float cut = fract(t * 8.0);
     float gap = step(0.02, cut) * step(cut, 0.98);
     // continuous fill (owner Dec 28: whole-segment jumps, no transition): the
-    // lit edge sits at the exact rpm fraction inside a segment, softened ~8px;
-    // rpm itself arrives exp-smoothed (rpmF, tau 120ms) so the edge glides.
-    float lit = clamp((u_st.x - t) * 1456.0 / 8.0 + 0.5, 0.0, 1.0) * step(0.0, u_st.x);
+    // lit edge sits at the exact rpm fraction inside a segment; rpm itself
+    // arrives exp-smoothed (rpmF, tau 120ms) so the edge glides. Owner Dec 28
+    // on-car: the fill looked blurry -- the first cut softened the edge over
+    // ~8px. Now a 1.5px anti-aliased edge, a brighter lit colour against a
+    // darker unlit segment, and a crisp 2px bright-red leading edge
+    // (owner Dec 28: red, not white; hotter red-orange inside the red zone
+    // so it stays visible against the lit red segment).
+    float lit = clamp((u_st.x - t) * 1456.0 / 1.5 + 0.5, 0.0, 1.0) * step(0.0, u_st.x);
     float redSeg = step(u_st.y * 8.0 - 0.5, seg);
-    vec3 barCol = mix(vec3(0.015, 0.14, 0.26), mix(BLUE, CYAN, sstep(113.0, 76.0, p.y)), lit);
-    barCol = mix(barCol, mix(vec3(0.35, 0.02, 0.04), RED, max(lit, 0.55)), redSeg);
+    vec3 litCol = mix(vec3(0.05, 0.55, 1.00), vec3(0.40, 0.92, 1.00), sstep(141.0, 104.0, p.y));
+    vec3 barCol = mix(vec3(0.008, 0.07, 0.16), litCol, lit);
+    barCol = mix(barCol, mix(vec3(0.28, 0.015, 0.03), vec3(1.00, 0.10, 0.14), max(lit, 0.55)), redSeg);
     if (u_st.z > 0.5) barCol = mix(barCol, INK, 0.65);
     put(acc, barCol, cov(dBar) * gap * step(0.0, t) * step(t, 1.0));
-    put(acc, CYAN, exp(-abs(p.y - 116.0) / 4.0) * step(163.0, p.x) * step(p.x, 1634.0) * 0.35);
+    float lead = cov(abs((u_st.x - t) * 1456.0) - 1.0) * step(0.001, u_st.x) * step(u_st.x, 0.999);
+    put(acc, mix(vec3(1.00, 0.06, 0.10), vec3(1.00, 0.32, 0.06), redSeg), lead * cov(dBar) * gap);
+    put(acc, CYAN, exp(-abs(p.y - 144.0) / 4.0) * step(163.0, p.x) * step(p.x, 1634.0) * 0.35);
 
     // ---- divider under map/panel, blue into red ----
     float divT = clamp((p.x - 660.0) / 1221.0, 0.0, 1.0);
     vec3 divCol = mix(vec3(0.05, 0.55, 1.0), vec3(0.95, 0.06, 0.12), divT);
     float divX = step(10.0, p.x) * step(p.x, 1881.0);
-    put(acc, divCol, exp(-abs(p.y - 604.0) / 4.0) * divX * 0.55);   // glow
-    put(acc, divCol, cov(abs(p.y - 604.0) - 1.1) * divX * 0.95);    // upper line
-    put(acc, divCol, exp(-abs(p.y - 614.0) / 3.0) * divX * 0.35);
-    put(acc, divCol, cov(abs(p.y - 614.0) - 0.8) * divX * 0.8);     // lower line
+    put(acc, divCol, exp(-abs(p.y - 632.0) / 4.0) * divX * 0.55);   // glow
+    put(acc, divCol, cov(abs(p.y - 632.0) - 1.1) * divX * 0.95);    // upper line
+    put(acc, divCol, exp(-abs(p.y - 642.0) / 3.0) * divX * 0.35);
+    put(acc, divCol, cov(abs(p.y - 642.0) - 0.8) * divX * 0.8);     // lower line
 
     // ---- the SPORT trapezoid badge: x659..1099, y597..638, top narrower ----
     float dBadge = max(max(588.0 - p.y, p.y - 650.0),

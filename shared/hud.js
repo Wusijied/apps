@@ -652,7 +652,8 @@ function paintId8Sail(cover, w, h, gx, gy) {
     return out;
 }
 // Sport Nav now-playing (BC page 1): the same blurred cover wash, filling the WHOLE map
-// polygon (x8, y137..597, right edge slanting (1298,137)->(1069,597) — shaders.js mapD),
+// polygon (x8, y165..625, right edge slanting (1298,165)->(1069,625) — shaders.js mapD;
+// layout shifted down 28px Dec 28 2026, owner: gap under the bands / numerals masked),
 // so the wash meets the map frame line on every side and never spills into the light bands.
 // (The slant here was the pre-shift (1208,137)->(961,597), leaving the same unfilled
 // triangle at the top right as the hosted-map hole had; owner photo Dec 28 2026.)
@@ -670,8 +671,8 @@ function paintSportNavSail(cover, w, h, gx, gy) {
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
             const sx = gx + x, sy = gy + y, p = ((y >> 1) * bw + (x >> 1)) * 3, q = (y * w + x) * 4;
-            const d = Math.max(137 - sy, sy - 597, 8 - sx,
-                hp(sx, sy, 1298, 137, 1069, 597));
+            const d = Math.max(165 - sy, sy - 625, 8 - sx,
+                hp(sx, sy, 1298, 165, 1069, 625));
             if (d > 0) continue;
             const mask = Math.min(1, -d / 6);
             out[q]     = Math.round(blur[p]     * 0.58);
