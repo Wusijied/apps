@@ -158,4 +158,7 @@ function tint(m, boxW, boxH, opts) {
     return out;
 }
 
-module.exports = { drawText, mask, tint, measure, loadFont };
+/** "Clean RAM" (hud.js): drop every loaded font atlas; the next draw loads what it needs again. */
+function clearCache() { loadedFonts.clear(); warnedMissing.clear(); cjkFont = null; }
+
+module.exports = { drawText, mask, tint, measure, loadFont, clearCache };

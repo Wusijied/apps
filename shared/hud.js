@@ -318,7 +318,9 @@ const PEAK_HOLD_MS = 1500, PEAK_FALL = 0.001, ZONE_EASE_MS = 140;
 const HY_BLUE = [77, 191, 255, 255], HY_GREEN = [51, 217, 128, 255];
 const SPEED_SCALE_SHAK = { us: [0, 20, 40, 60, 80, 100, 120, 160, 200], metric: [0, 30, 60, 90, 120, 150, 180, 250, 320] };
 const IMAGE_TYPES = { text: true, scale: true, stripe: true, badge: true, gridlabels: true, icon: true, mediaart: true, swatchimg: true, picture: true, garland: true, nav: true, emblem: true, mcover: true, mcprog: true };
-const STATUS_ASK_MS = 2000;      // after a rebuild: ask cluster-render for its own status text
+const STATUS_ASK_MS = 2000;
+const RESET_BACK_MS = 18000;     // restartCluster: how long the cluster unit takes to start again before we draw on it
+const RESTART_MS = 4000;         // restartCluster: how long our layers stay gone (the service lets go of a closed client's content after about 3 s)      // after a rebuild: ask cluster-render for its own status text
 // Boot priority (0.22.1): DME diagnostics, the low-frequency maintenance timers and Waze are not needed for the
 // first frame — their flags (needsBoost/needsHv/...) are only set by the first rebuild, Waze's mapRect is only known
 // then, and the 60 s / 5 s timers do nothing on boot. They are deferred to _bootTail() right after the first rebuild.
@@ -970,6 +972,12 @@ class HudApp {
         this.slotsFile = path.join(ctx.dataDir || '.', 'slots.json');
         this.slotPicks = {};             // { layout: { slot id: sensor id } }: the readout slots' picks (page.js Readouts)
         try { this.slotPicks = JSON.parse(fs.readFileSync(this.slotsFile, 'utf8')) || {}; } catch (e) { /* none yet */ }
+        // "Clean RAM" / "Restart cluster" (the page's Settings tab; after FDX100/KB KurdBimmer Themes, MIT):
+        // cleanRam runs once after the install, so whether it ran (and what it freed) is kept in the data folder
+        this.ramFile = path.join(ctx.dataDir || '.', 'ram-cleaned.json');
+        this.ramCleaned = false; this.ramFreed = 0; this.cleaningRam = false;
+        try { const r = JSON.parse(fs.readFileSync(this.ramFile, 'utf8')); this.ramCleaned = !!r.cleaned; this.ramFreed = r.freed || 0; } catch (e) { /* not cleaned yet */ }
+        this.restarting = false; this.restartT = null; this.restartNote = '';
         this.layoutSlots = [];           // the active layout's "slots"
         this.layoutPicks = {};           // the active layout's selectable gauge values
         this.placed = [];                // every layer made for the layout: { c, ref, x, y, w, h } (where the layout puts it)
@@ -2015,6 +2023,119 @@ class HudApp {
         return sun.isNight(Date.now(), ...this._sunPlace());
     }
 
+
+    /**
+     * "Restart cluster", as BimmerCode restarts it (after FDX100/KB KurdBimmer Themes, MIT): our layers go (so
+     * cluster-render lets go of the display and nothing of ours is mapped when the cluster restarts), then the
+     * cluster's control unit is reset over the head unit's diagnostic link (UDS ECUReset 0x11 01 to KOMBI 0x60,
+     * kit/diag.js), then, once it is back, the connections open again and the theme is drawn from scratch.
+     * Only while the car stands still: the cluster is dark for several seconds. When the cluster can't be
+     * reached (no diagnostic link), only the drawing restarts. Returns false when refused (moving, already
+     * running, or this is the HUD app: the page only offers it for the cluster).
+     */
+    restartCluster() {
+        if (this.restarting || !this.started || this.target !== 'panel') return false;
+        const d = this.car.data();
+        if (!d.demo && (!isNum(d.speed) || d.speed > 2)) return false;      // moving, or the speed is unknown
+        this.restarting = true;
+        this.restartNote = '';
+        this.log.info('restart cluster: dropping every layer, then resetting the cluster unit');
+        this._guard('restart', () => {
+            this._layerRefs().forEach((r) => r.c.drop(r.ref));
+            this.placed = [];
+            this.widgets.clear();
+            this.sheets = [];
+            this.pixelBytes = 0;
+            this.layerStates.clear();
+            this.stallTimers.forEach((t) => clearTimeout(t)); this.stallTimers.clear();
+            clearTimeout(this.statusAskT); this.statusAskT = null;
+            this.atlases.clear();
+            if (this.gEnvTex) this.gEnvTex.clear();
+            this.clients.forEach((c) => c.close());
+        });
+        const back = (ms, note) => {
+            this.restartNote = note;
+            this.restartT = setTimeout(() => {
+                this.restartT = null;
+                this.restarting = false;
+                this.log.info('restart cluster: connecting again');
+                this._guard('restart connect', () => this.clients.forEach((c) => c.connect()));
+                this._status();
+            }, ms);
+        };
+        this.restartT = setTimeout(() => {
+            // our layers have been gone for RESTART_MS: the display let go of them. Now the unit.
+            this._resetClusterUnit().then((answer) => {
+                this.log.info('restart cluster: reset sent to the cluster unit (' + answer + '), back in ' + RESET_BACK_MS / 1000 + ' s');
+                back(RESET_BACK_MS, 'cluster unit: ' + answer);
+            }).catch((e) => {
+                this.log.warn('restart cluster: could not reach the cluster unit (' + (e && e.message || e) + '); only the drawing restarts');
+                back(1000, 'cluster unit not reached');
+            });
+        }, RESTART_MS);
+        this._status();
+        return true;
+    }
+
+    /** UDS ECUReset (0x11, hard reset 0x01) to the KOMBI (0x60) over TASU; resolves with its answer in words. */
+    async _resetClusterUnit() {
+        const { Diag } = require('./kit/diag');
+        const link = new Diag(this.ctx.signals, this.log);
+        await link.init();
+        if (!link.p) throw new Error(link.error || 'no diagnostic link');
+        const reply = await link.physical(0x60, 0x11, [0x01], 5000, (u) => u[0] === 0x51 || (u[0] === 0x7F && u[1] === 0x11));
+        if (!reply) return 'no answer (reset may still have happened)';
+        if (reply[0] === 0x51) return 'reset accepted';
+        return 'refused, NRC ' + (reply[2] || 0).toString(16).toUpperCase();
+    }
+
+    isRestarting() { return this.restarting === true; }
+
+    /**
+     * "Clean RAM" (the Settings tab), once after the install (after FDX100/KB KurdBimmer Themes, MIT): frees
+     * what the app itself holds: the loaded font atlases, the glyph atlas assets, the decoded cover art and
+     * pictures, its readings history, then draws the theme again (a Node garbage collection on top where the
+     * runtime allows one). An app can't free the head unit's other memory (that takes root). Returns the app's
+     * memory use { before } in MB, or null when it was used before.
+     */
+    cleanRam() {
+        if (this.ramCleaned || this.cleaningRam) return null;
+        this.cleaningRam = true;
+        const mb = () => Math.round(process.memoryUsage().heapUsed / 1048576);     // the JS heap: what the app itself holds
+        const before = mb();
+        this.log.info('clean RAM: the app holds ' + before + ' MB of heap, freeing what it can');
+        this._guard('clean ram', () => {
+            if (textRaster.clearCache) textRaster.clearCache();
+            this.atlases.clear();
+            this.pictureCache.clear();
+            if (this.mediaArt && this.mediaArt.cache) this.mediaArt.cache.clear();
+            if (this.gEnvTex) this.gEnvTex.clear();
+            this.modeDiag = {}; this.modeDiagLogged = {};
+            this._rebuild();
+        });
+        const done = (note) => {
+            const after = mb();
+            this.ramCleaned = true;
+            this.ramFreed = Math.max(0, before - after);
+            try { fs.writeFileSync(this.ramFile, JSON.stringify({ cleaned: true, freed: this.ramFreed })); } catch (e) { this.log.warn('clean RAM: cannot save ' + this.ramFile + ' (' + e.message + ')'); }
+            this.cleaningRam = false;
+            this.log.info('clean RAM: heap ' + before + ' MB -> ' + after + ' MB' + note);
+            this._status();
+        };
+        setTimeout(() => {
+            // a garbage collection by hand: the runtime isn't started with --expose-gc, but V8 can be told to hand out gc() at run time
+            let note = '';
+            try {
+                let gc = global.gc;
+                if (typeof gc !== 'function') { require('v8').setFlagsFromString('--expose_gc'); gc = require('vm').runInNewContext('gc'); }
+                gc(); gc(); note = ' (collected)';
+            } catch (e) { note = ' (no collection: ' + e.message + ')'; }
+            done(note);
+        }, 2500);
+        return { before };
+    }
+    cleaningRamNow() { return this.cleaningRam === true; }
+
     /** Start the shift-light test: the rpm the lights, bars and readouts see climbs to the shift point and holds there
      *  (about 4 s). Only while the car stands (or on demo data). Returns false when it can't run now. */
     testShift() {
@@ -2730,6 +2851,7 @@ class HudApp {
     /* ---------------- layers ---------------- */
 
     _rebuild() {
+        if (this.restarting) return;    // restartCluster: nothing drawn until the cluster unit is back
         clearTimeout(this.rebuildSoonT); this.rebuildSoonT = null;
         this._guard('rebuild', () => this._rebuildInner());
         this._status();

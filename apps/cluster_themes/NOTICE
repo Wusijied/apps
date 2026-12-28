@@ -56,6 +56,8 @@ Besides its own code, the app ships with:
    the layout mview.json) is ported from Asksket's f90 branch of a fork of this repository
    (https://github.com/Asksket/apps), offered in issue #15: MIT, the same licence as this repository.
 8. The separate Hybrid and Electric theme slots are an idea from FDX100's KurdBimmer Themes (https://github.com/FDX100/KB, MIT), pointed out in issue #31. The code here is our own.
+   The "Clean RAM" (once) and "Restart cluster" / "Cluster black? Restart it" recovery actions (hud.js, page.js)
+   are adapted from the same KurdBimmer Themes, MIT.
 9. shared/jpeg_decoder.js includes the JPEG decoder from jpeg-js 0.4.4. The decoder source is Copyright 2011 notmasteryet,
    under Apache License 2.0 (the complete text is in LICENSE). The jpeg-js package's BSD 3-Clause notice and disclaimer
    are reproduced below.

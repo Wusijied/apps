@@ -260,6 +260,7 @@ class Page {
         }
         this.lookPage = Math.max(0, Math.min(this.lookPage, pageCount - 1));
         label(cv, CX, 70, 'Now showing');
+        this.restartPill(cv, CX + 160, 44);   // black cluster recovery, always in reach (after FDX100/KB, MIT)
         const pw = 523, ph = 196, px = CX, py = 82;
         this.picture(cv, shown, 'big', px, py, pw, ph);
         // right: name, tag line, the drive modes side by side
@@ -651,6 +652,10 @@ class Page {
         const own = !!(on && on !== 'off' && Object.keys(st).length && this.item('hudLayout')
             && (this.item('hudLayout').options || []).some((o) => o[0] === on));
         const keys = this.cfg.settings.filter((k) => this.item(k) && (!own || !st[k] || st[k].indexOf(on) >= 0));
+        // actions, not settings, first: the settings list already overflows the smallest screen at its tail,
+        // and a recovery button that is cut off is no recovery button
+        if (this.cfg.what === 'cluster' && this.hud.restartCluster) keys.unshift('@restart');
+        if (this.cfg.what === 'cluster' && this.hud.cleanRam) keys.unshift('@cleanram');
         const themeName = own ? ((this.item('hudLayout').options || []).find((o) => o[0] === on) || [on, on])[1] : null;
         label(cv, CX, 70, themeName ? 'Settings · ' + themeName : 'Settings');
         const colW = (CW - 24) / 2, half = Math.ceil(keys.length / 2);
@@ -668,6 +673,8 @@ class Page {
         keys.forEach((k, i) => {
             const x = CX + (i < per ? 0 : colW + 24), y = 84 + (i % per) * pitch;
             if (y + h > bottom) return;
+            if (k === '@restart') { this.restartRow(cv, x, y, colW, h); return; }
+            if (k === '@cleanram') { this.cleanRamRow(cv, x, y, colW, h); return; }
             const s = this.item(k);
             if (s.type === 'bool') this.toggleRow(cv, x, y, colW, s.label, k, h);
             else if (s.type === 'number') this.stepRow(cv, x, y, colW, s.label, k, null, h);
@@ -682,6 +689,46 @@ class Page {
             while (t.length > 8 && cv.textWidth(t, 15, { literal: true }) > colW) t = t.slice(0, -1);
             cv.text(t, CX + colW + 24, dy + 20 * i, 15, C.label, { literal: true });
         });
+    }
+
+
+    /** "Clean RAM": frees what the app holds, once after the install (hud.cleanRam); after that the row says how much it freed. */
+    cleanRamRow(cv, x, y, w, h) {
+        const used = !!this.hud.ramCleaned, busy = this.hud.cleaningRamNow && this.hud.cleaningRamNow();
+        const base = this.rowBox(cv, x, y, w, used ? 'Clean RAM · done' + (this.hud.ramFreed > 0 ? ' (freed ' + this.hud.ramFreed + ' MB)' : '') : 'Clean RAM (once)', h);
+        const bt = busy ? 'Cleaning...' : used ? 'Used' : 'Clean', bw = cv.textWidth(bt, 16, { font: 'bold', literal: true }) + 40, bh = Math.min(36, h - 8);
+        const off = busy || used;
+        cv.roundRect(x + w - bw - 14, y + (h - bh) / 2, bw, bh, bh / 2, off ? '#ffffff12' : C.blue);
+        cv.text(bt, x + w - 14 - bw / 2, base - 1, 16, off ? C.dim : '#ffffff', { align: 'center', font: 'bold', literal: true });
+        if (!off) cv.target(x, y, w, h, () => { if (this.hud.cleanRam()) { this.kick(); setTimeout(() => this.kick(), 3000); } }, 'clean:ram', 14);
+    }
+
+    /** The Themes tab's own "Restart cluster" button: for a cluster that went black, tap it (parked). Same as the Settings tab's row. */
+    restartPill(cv, x, y) {
+        if (this.cfg.what !== 'cluster' || !this.hud || !this.hud.restartCluster) return;
+        const busy = this.hud.isRestarting && this.hud.isRestarting();
+        const d = this.hud.car && this.hud.car.data(), moving = !!d && !d.demo && !(d.speed <= 2);
+        const text = busy ? 'Restarting...' : moving ? 'Stop the car first' : 'Cluster black? Restart it', h = 36;
+        const w = cv.textWidth(text, 16, { font: 'bold', literal: true }) + 40;
+        cv.roundRect(x, y, w, h, h / 2, busy || moving ? '#ffffff12' : A('#e0a340', 0.22));
+        cv.strokeRoundRect(x, y, w, h, h / 2, 1, busy || moving ? '#ffffff22' : '#e0a340');
+        cv.text(text, x + w / 2, y + 24, 16, busy || moving ? C.dim : '#f4c27a', { align: 'center', font: 'bold', literal: true });
+        if (!busy && !moving) cv.target(x, y, w, h, () => { if (this.hud.restartCluster()) { this.kick(); setTimeout(() => this.kick(), 5000); setTimeout(() => this.kick(), 25000); } }, 'restart:themes', h / 2);
+    }
+
+    /** "Restart cluster": our layers go for a few seconds (BMW's own cluster shows), then the theme is drawn again. */
+    restartRow(cv, x, y, w, h) {
+        const busy = this.hud.isRestarting && this.hud.isRestarting();
+        const d = this.hud.car && this.hud.car.data(), moving = !!d && !d.demo && !(d.speed <= 2);      // moving, or the speed is unknown
+        const base = this.rowBox(cv, x, y, w, 'Restart cluster', h);
+        const bt = busy ? 'Restarting...' : moving ? 'Stop the car first' : 'Restart', bw = cv.textWidth(bt, 16, { font: 'bold', literal: true }) + 40, bh = Math.min(36, h - 8);
+        cv.roundRect(x + w - bw - 14, y + (h - bh) / 2, bw, bh, bh / 2, busy || moving ? '#ffffff12' : C.blue);
+        cv.text(bt, x + w - 14 - bw / 2, base - 1, 16, busy || moving ? C.dim : '#ffffff', { align: 'center', font: 'bold', literal: true });
+        if (!busy && !moving) {
+            cv.target(x, y, w, h, () => {
+                if (this.hud.restartCluster()) { this.kick(); setTimeout(() => this.kick(), 5000); setTimeout(() => this.kick(), 25000); }
+            }, 'restart:cluster', 14);
+        }
     }
 
     /* ---------- rows ---------- */

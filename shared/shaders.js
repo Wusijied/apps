@@ -1943,19 +1943,33 @@ void main() {
         c += vec3(1.0, 0.3, 0.22) * tail * 0.12;
     }
     }
-    // the line bars: track, red end zone, white fill to the value, a marker
-    for (int i = 0; i < 8; i++) {
-        vec4 b = u_bar[i];
+    // the line bars: track, red end zone, white fill to the value, a marker. One pass for the bar whose
+    // region this pixel is in (the eight bars sit in disjoint regions -- left/right x top/bottom/mini, the
+    // gauge pair sharing the left line bars' regions and toggled against them): drawing all eight per pixel
+    // put this layer's loop load at 10727, over the 8201 SportNav holds at and in Giallo's black-cluster
+    // range (Dec 28 2026).
+    for (int i = 0; i < 1; i++) {
+        int bi = p.y > 560.0 ? (p.x < 960.0 ? 2 : 3)
+               : p.x < 960.0 ? (p.y < 400.0 ? (u_bar[6].z > 0.0 ? 6 : 0) : (u_bar[7].z > 0.0 ? 7 : 1))
+               : (p.y < 400.0 ? 4 : 5);
+        vec4 b = bi == 0 ? u_bar[0] : bi == 1 ? u_bar[1] : bi == 2 ? u_bar[2] : bi == 3 ? u_bar[3]
+               : bi == 4 ? u_bar[4] : bi == 5 ? u_bar[5] : bi == 6 ? u_bar[6] : u_bar[7];
+        float bS = bi == 0 ? u_barS[0] : bi == 1 ? u_barS[1] : bi == 2 ? u_barS[2] : bi == 3 ? u_barS[3]
+                 : bi == 4 ? u_barS[4] : bi == 5 ? u_barS[5] : bi == 6 ? u_barS[6] : u_barS[7];
+        float bH = bi == 0 ? u_barH[0] : bi == 1 ? u_barH[1] : bi == 2 ? u_barH[2] : bi == 3 ? u_barH[3]
+                 : bi == 4 ? u_barH[4] : bi == 5 ? u_barH[5] : bi == 6 ? u_barH[6] : u_barH[7];
+        float bZ = bi == 0 ? u_barZ[0] : bi == 1 ? u_barZ[1] : bi == 2 ? u_barZ[2] : bi == 3 ? u_barZ[3]
+                 : bi == 4 ? u_barZ[4] : bi == 5 ? u_barZ[5] : bi == 6 ? u_barZ[6] : u_barZ[7];
         if (b.z <= 0.0) continue;
-        if (u_barS[i] > 0.5) {
+        if (bS > 0.5) {
             // hatched gauge: a parallelogram leaning right, slanted stripes (white to the value, grey past it, red in
             // the red zone), a scale line with ticks above it, a red needle along the slant at the value
-            float hh = u_barH[i], k = 0.45, dy = p.y - b.y;
+            float hh = bH, k = 0.45, dy = p.y - b.y;
             float xs = p.x + dy * k;
             float t = (xs - b.x) / b.z;
-            float rz = u_barZ[i];
+            float rz = bZ;
             float inside = step(abs(dy), hh) * step(0.0, t) * step(t, 1.0);
-            float st = u_barS[i];
+            float st = bS;
             bool solid = abs(st - 2.0) < 0.5 || st > 3.5, scaled = st < 2.5;
             float stripe = solid ? 1.0 : smoothstep(0.42, 0.5, fract(xs / 9.0)) * (1.0 - smoothstep(0.92, 1.0, fract(xs / 9.0)));   // 2: solid
             vec3 on = t >= rz ? RED : WHITE;
@@ -1976,9 +1990,9 @@ void main() {
         }
         float t = (p.x - b.x) / b.z;
         float in1 = step(0.0, t) * step(t, 1.0);
-        float hh = u_barH[i];
+        float hh = bH;
         float bar = cov(abs(p.y - b.y) - hh) * in1;
-        float rz = u_barZ[i];
+        float rz = bZ;
         c = put(c, t >= rz ? RED * 0.8 : vec3(0.42, 0.42, 0.45), bar);
         c = put(c, WHITE, bar * step(t, b.w));
         c = put(c, WHITE, cov(abs(p.x - (b.x + b.z * b.w)) - 2.0) * cov(abs(p.y - b.y) - hh - 7.5));
@@ -1987,9 +2001,9 @@ void main() {
     // their outer part shows past its body
     if (u_car.z > 0.0) {
         vec2 cc = u_car.xy, hb = u_car.zw;
-        for (int k = 0; k < 4; k++) {
-            float sx = (k == 0 || k == 2) ? -1.0 : 1.0, sy = k < 2 ? -1.0 : 1.0;
-            float st = k == 0 ? u_tyre.x : k == 1 ? u_tyre.y : k == 2 ? u_tyre.z : u_tyre.w;
+        for (int k = 0; k < 1; k++) {   // one pass: the tyre in this pixel's quadrant (they never overlap)
+            float sx = p.x < cc.x ? -1.0 : 1.0, sy = p.y < cc.y ? -1.0 : 1.0;
+            float st = sx < 0.0 ? (sy < 0.0 ? u_tyre.x : u_tyre.z) : (sy < 0.0 ? u_tyre.y : u_tyre.w);
             vec2 tc = cc + vec2(sx * (hb.x + 3.0), sy * hb.y * 0.6);
             float td = rboxd(p, tc, vec2(8.0, 22.0), 6.0);
             vec3 tcol = st > 1.5 ? vec3(0.86, 0.16, 0.16) : st > 0.5 ? vec3(0.22, 0.72, 0.36) : vec3(0.3, 0.3, 0.33);
@@ -1997,9 +2011,12 @@ void main() {
             c = put(c, min(tcol * 1.25, vec3(1.0)), cov(abs(td) - 1.2));
         }
     }
-    // rule lines
-    for (int i = 0; i < 8; i++) {
-        vec4 s = u_line[i];
+    // rule lines: one pass for the line in this pixel's region (six horizontal rules, left/right x
+    // top/middle/bottom; a toggled-off line arrives as all zeros and draws nothing)
+    for (int i = 0; i < 1; i++) {
+        vec4 s = p.y < 300.0 ? (p.x < 960.0 ? u_line[0] : u_line[2])
+               : p.y < 480.0 ? (p.x < 960.0 ? u_line[1] : u_line[5])
+               : (p.x < 960.0 ? u_line[3] : u_line[4]);
         if (s.x == 0.0 && s.z == 0.0) continue;
         c = put(c, vec3(0.5, 0.5, 0.53), cov(segd(p, s.xy, s.zw) - 0.8));
     }
@@ -2575,12 +2592,15 @@ void main() {
         }
     }
 
-    // --- the left rails
-    for (int i = 0; i < 2; i++) {
-        vec4 B = u_bars[i];
+    // --- the left rails: one pass for the rail in this pixel's half (the two rails' ink never overlaps;
+    // drawing both, and all four frame lines below, put this layer's loop load at 11413, in Giallo's
+    // black-cluster range -- Dec 28 2026)
+    for (int i = 0; i < 1; i++) {
+        int bi = p.y < 490.0 ? 0 : 1;
+        vec4 B = bi == 0 ? u_bars[0] : u_bars[1];
         float bs = p.y - B.y, bx = p.x - B.x;
         if (bs < -20.0 || bs > B.w + 60.0 || bx < -40.0 || bx > B.z + 40.0) continue;
-        float val = i == 0 ? u_barV.x : u_barV.y, rz = i == 0 ? u_barV.z : u_barV.w;
+        float val = bi == 0 ? u_barV.x : u_barV.y, rz = bi == 0 ? u_barV.z : u_barV.w;
         float bf = bx / B.z;
         float fade = clamp(min(bx + 30.0, B.z + 30.0 - bx) / 30.0, 0.0, 1.0);
         float behind = step(0.0, bf) * step(bf, val);
@@ -2597,7 +2617,7 @@ void main() {
             else c = put(c, mix(vec3(0.886, 0.898, 0.922), vec3(0.5, 0.51, 0.55), 0.5 * smoothstep(-2.0, 4.0, q.x)), cov(d));
         }
         // the peak boost: a hollow orange blade at the pull's peak (the same shape), a glow on the rail under it
-        if (u_peakA.y >= 0.0 && abs(u_peakA.x - float(i)) < 0.5) {
+        if (u_peakA.y >= 0.0 && abs(u_peakA.x - float(bi)) < 0.5) {
             vec2 q = vec2(bx - B.z * u_peakA.y, bs);
             float t = clamp((q.y + 9.0) / (B.w + 24.0), 0.0, 1.0);
             float d = q.y < -9.0 ? length(q - vec2(0.0, -9.0)) - 5.5 : max(abs(q.x) - mix(5.5, 0.6, t), q.y - B.w - 15.0);
@@ -2608,8 +2628,11 @@ void main() {
 
     // --- the frame lines: a straight run, a bend, a slant; faint at the outer end, brightest from the bend on; a drop
     // shadow; a light core over a darker body
-    for (int i = 0; i < 4; i++) {
-        vec4 A = u_frame[i * 3], C = u_frame[i * 3 + 1], D = u_frame[i * 3 + 2];
+    for (int i = 0; i < 1; i++) {   // one pass: the frame line in this pixel's quadrant (four corners)
+        int fi = (p.x < 960.0 ? 0 : 2) + (p.y < 450.0 ? 0 : 1);
+        vec4 A = fi == 0 ? u_frame[0] : fi == 1 ? u_frame[3] : fi == 2 ? u_frame[6] : u_frame[9];
+        vec4 C = fi == 0 ? u_frame[1] : fi == 1 ? u_frame[4] : fi == 2 ? u_frame[7] : u_frame[10];
+        vec4 D = fi == 0 ? u_frame[2] : fi == 1 ? u_frame[5] : fi == 2 ? u_frame[8] : u_frame[11];
         if (p.y < min(A.y, D.w) - 30.0 || p.y > max(A.y, D.w) + 30.0) continue;
         for (int j = 0; j < 2; j++) {
             vec2 q = p - (j == 0 ? vec2(3.0, 5.0) : vec2(0.0));
@@ -2631,9 +2654,9 @@ void main() {
 
     // --- the tyres round the car (the car is an image over them): blue, red when low, grey without a reading
     if (u_car.z > 0.0 && u_car.w > 0.0) {
-        for (int k = 0; k < 4; k++) {
-            float sx = (k == 0 || k == 2) ? -1.0 : 1.0, sy = k < 2 ? -1.0 : 1.0;
-            float st = k == 0 ? u_tyre.x : k == 1 ? u_tyre.y : k == 2 ? u_tyre.z : u_tyre.w;
+        for (int k = 0; k < 1; k++) {   // one pass: the tyre in this pixel's quadrant
+            float sx = p.x < u_car.x ? -1.0 : 1.0, sy = p.y < u_car.y ? -1.0 : 1.0;
+            float st = sx < 0.0 ? (sy < 0.0 ? u_tyre.x : u_tyre.z) : (sy < 0.0 ? u_tyre.y : u_tyre.w);
             vec3 col = st > 1.5 ? vec3(0.88, 0.16, 0.16) : st > 0.5 ? vec3(0.27, 0.59, 1.0) : vec3(0.3, 0.3, 0.33);
             c = put(c, col, cov(rboxd(p, u_car.xy + vec2(sx * u_car.z, sy * u_car.w), vec2(9.0, 24.0), 6.0)));
         }
@@ -2653,11 +2676,12 @@ void main() {
             c += vec3(0.16, 0.86, 0.31) * 0.35 * exp(-max(dd - 3.5, 0.0) / 6.0) * step(0.0, t) * step(t, u_fuel.w);
             c = put(c, vec3(0.18, 0.78, 0.3), cov(dd - 3.5) * on);
             c = put(c, vec3(0.59, 1.0, 0.67), cov(abs(p.x - xc + 0.5) - 1.0) * on);
-            for (int k = 0; k < 5; k++) {
-                float tk = float(k) * 0.25, yk = u_fuel.y - (u_fuel.y - u_fuel.z) * tk;
+            for (int k = 0; k < 1; k++) {   // one pass: the nearest tick (ticks are a quarter-column apart)
+                float kk = clamp(floor(t * 4.0 + 0.5), 0.0, 4.0);
+                float tk = kk * 0.25, yk = u_fuel.y - (u_fuel.y - u_fuel.z) * tk;
                 float xk = u_fuel.x - 12.0 * sin(3.14159 * tk) - 6.0 * tk;
-                float rx = k == 0 ? -12.0 : -26.0, lx = k == 0 ? 6.0 : 4.0;
-                float al = k == 0 ? 1.0 : pow(clamp((p.x - xk - rx) / -rx, 0.0, 1.0), 1.4);
+                float rx = kk == 0.0 ? -12.0 : -26.0, lx = kk == 0.0 ? 6.0 : 4.0;
+                float al = kk == 0.0 ? 1.0 : pow(clamp((p.x - xk - rx) / -rx, 0.0, 1.0), 1.4);
                 c = put(c, vec3(0.92, 0.93, 0.95), cov(abs(p.y - yk) - 1.1) * step(xk + rx, p.x) * step(p.x, xk + lx) * al);
             }
         }
@@ -2850,9 +2874,12 @@ void main() {
         c = put(c, vec3(1.0, 0.70, 0.17), cov(abs((p.x - tx - 2.5) - 0.48 * (p.y - rt - 6.0)) - 2.0) * step(rt + 6.0, p.y) * step(p.y, yl - 6.0));
         // the tyres: a box each out to the side (a bright edge toward the car), a leader to its wheel, the wheel outlined
         // green (fine) or red (low) beside the body
-        for (int i = 0; i < 4; i++) {
-            float sx_ = (i == 0 || i == 2) ? -1.0 : 1.0, sy_ = i < 2 ? -1.0 : 1.0;
-            float st = i == 0 ? u_tyre.x : i == 1 ? u_tyre.y : i == 2 ? u_tyre.z : u_tyre.w;
+        for (int i = 0; i < 1; i++) {   // one pass: the box in this pixel's quadrant (the four never overlap;
+        // drawing all four, all four bars and both boxes per pixel put this layer's loop load at 12505, in
+        // Giallo's black-cluster range -- Dec 28 2026)
+            float sx_ = p.x < u_car.x ? -1.0 : 1.0, sy_ = p.y < u_car.y ? -1.0 : 1.0;
+            int ti = sx_ < 0.0 ? (sy_ < 0.0 ? 0 : 2) : (sy_ < 0.0 ? 1 : 3);
+            float st = ti == 0 ? u_tyre.x : ti == 1 ? u_tyre.y : ti == 2 ? u_tyre.z : u_tyre.w;
             vec2 wc = u_car.xy + vec2(sx_ * u_tbox.z, sy_ * u_car.w);
             vec2 bc = vec2(u_car.x + sx_ * u_car.z, wc.y);
             float bd = rbox(p, bc, u_tbox.xy, 6.0);
@@ -2861,10 +2888,10 @@ void main() {
             float bx = bc.x - sx_ * (u_tbox.x - 1.0);
             c = put(c, vec3(0.78, 0.82, 0.88), cov(abs(p.x - bx) - 0.8) * step(abs(p.y - bc.y), u_tbox.y - 8.0));
             if (u_tune > 0.5) {                   // the Tuning tiles: a dark track filled to its value, no wheel
-                float f = i == 0 ? u_tuneV.x : i == 1 ? u_tuneV.y : i == 2 ? u_tuneV.z : u_tuneV.w;
+                float f = ti == 0 ? u_tuneV.x : ti == 1 ? u_tuneV.y : ti == 2 ? u_tuneV.z : u_tuneV.w;
                 vec2 q = (p - bc + vec2(u_tbox.x - 18.0, -u_tbox.y + 36.0)) / vec2(2.0 * u_tbox.x - 36.0, 16.0);
                 float inT = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
-                c = put(c, mix(vec3(0.01, 0.015, 0.025), i == 3 ? vec3(1.0, 0.55, 0.2) : vec3(0.86, 0.91, 1.0), step(q.x, f) * step(0.2, q.y) * step(q.y, 0.8)), inT);
+                c = put(c, mix(vec3(0.01, 0.015, 0.025), ti == 3 ? vec3(1.0, 0.55, 0.2) : vec3(0.86, 0.91, 1.0), step(q.x, f) * step(0.2, q.y) * step(q.y, 0.8)), inT);
                 continue;
             }
             c = put(c, vec3(0.47, 0.59, 0.75), cov(abs(p.y - wc.y) - 0.6) * step(min(bx, wc.x - sx_ * 12.0), p.x) * step(p.x, max(bx, wc.x - sx_ * 12.0)));
@@ -2875,8 +2902,11 @@ void main() {
 
     // --- the bars (in the left panel; two under the car while the map shows): recessed tracks (an inset shadow along their top and left, a light lip along the foot and the
     //     right end), a crisp light fill from the left, a blue start, a small red mark at the end
-    for (int i = 0; i < 4; i++) {
-        vec4 B = u_bars[i];
+    for (int i = 0; i < 1; i++) {   // one pass: the bar in this pixel's band (four stacked, or two under
+        // the car while the map shows -- u_bars[2] is then parked off-screen at y -999)
+        int bi = u_bars[2].y < 0.0 ? (p.x < 1564.0 ? 0 : 1)
+               : p.y < 267.0 ? 0 : p.y < 353.0 ? 1 : p.y < 439.0 ? 2 : 3;
+        vec4 B = bi == 0 ? u_bars[0] : bi == 1 ? u_bars[1] : bi == 2 ? u_bars[2] : u_bars[3];
         vec2 bh = vec2(B.z * 0.5, 13.0), bc = B.xy + bh;
         float bd = rbox(p, bc, bh, 4.0);
         if (bd > 3.0) continue;
@@ -2893,7 +2923,7 @@ void main() {
         c = put(c, BLUE * 0.85, cov(abs(p.x - B.x - B.z) - 0.6) * step(B.y + 4.0, p.y) * step(p.y, B.y + 22.0) * 0.4);
         c = put(c, vec3(0.0), cov(abs(p.y - B.y) - 0.7) * step(B.x + 4.0, p.x) * step(p.x, B.x + B.z - 4.0) * 0.7);
         // the peak: an amber line across the first bar with a soft glow and a small arrow over it
-        if (i == 0 && u_peak >= 0.0) {
+        if (bi == 0 && u_peak >= 0.0) {
             float px = p.x - B.x - u_peak * B.z, py = p.y - B.y;
             c += vec3(1.0, 0.6, 0.15) * exp(-px * px / 18.0) * step(abs(py - 13.0), 12.0) * 0.4;
             c = put(c, vec3(1.0, 0.73, 0.24), cov(abs(px) - 1.2) * step(abs(py - 13.0), 11.0) + cov(max(abs(px) - (py + 6.0), abs(py + 3.5) - 2.5)));
@@ -2961,20 +2991,21 @@ void main() {
         // (the needle and its cap are a layer of their own over the numbers: rneedle)
         // the speed and gear boxes: navy glass (the face through it), round corners at the left, a bright border along
         // the curved right end, dim on the top and left
-        for (int i = 0; i < 2; i++) {
-            float y0 = C.y + (i == 0 ? -0.27 : 0.115) * R, y1 = C.y + (i == 0 ? 0.085 : 0.62) * R;
-            float rr = R - (i == 0 ? 25.0 : 34.0);
+        for (int i = 0; i < 1; i++) {   // one pass: the box in this pixel's half (speed above, gear below)
+            int gi = p.y < C.y + 0.1 * R ? 0 : 1;
+            float y0 = C.y + (gi == 0 ? -0.27 : 0.115) * R, y1 = C.y + (gi == 0 ? 0.085 : 0.62) * R;
+            float rr = R - (gi == 0 ? 25.0 : 34.0);
             float bd = max(max(C.x - 1.0 - p.x, max(y0 - p.y, p.y - y1)), d - rr);
             vec2 cc = vec2(C.x + 8.0, clamp(p.y, y0 + 9.0, y1 - 9.0));
             if (p.x < cc.x && (p.y < y0 + 9.0 || p.y > y1 - 9.0)) bd = max(bd, length(p - cc) - 9.0);
             float bt = clamp((p.y - y0) / (y1 - y0), 0.0, 1.0);
-            vec3 tint = mix(i == 0 ? vec3(0.06, 0.10, 0.17) : vec3(0.075, 0.11, 0.17), vec3(0.03, 0.055, 0.10), bt);
+            vec3 tint = mix(gi == 0 ? vec3(0.06, 0.10, 0.17) : vec3(0.075, 0.11, 0.17), vec3(0.03, 0.055, 0.10), bt);
             tint += vec3(0.6, 0.85, 1.0) * 0.045 * exp(-pow(((p.x - C.x) * 0.35 + (p.y - y0)) / (y1 - y0) - 0.55, 2.0) / 0.048);
             col = mix(col, tint * (1.0 + 0.35 * u_bright), cov(bd) * 0.72);
             float edgeR = cov(abs(d - rr + 1.5) - 1.3) * step(y0 + 2.0, p.y) * step(p.y, y1 - 2.0) * step(C.x, p.x) * (0.35 + 0.65 * clamp(min(p.y - y0, y1 - p.y) / 14.0, 0.0, 1.0));
             // with the lit ladder, the right edges take the revs' colour as they climb
             vec3 ec = mix(vec3(0.80, 0.84, 0.90), revCol(u_tach.w), u_rev.x * smoothstep(0.45, 0.8, u_tach.w));
-            col = mix(col, ec, edgeR * (i == 0 ? 0.95 : 0.9));
+            col = mix(col, ec, edgeR * (gi == 0 ? 0.95 : 0.9));
             float dim = max(cov(abs(p.y - y0 - 0.6) - 0.6) * 0.55, cov(abs(p.x - C.x + 0.4) - 0.6) * 0.35) * cov(bd);
             col = mix(col, vec3(0.35, 0.42, 0.52), dim * 0.5 * (1.0 - edgeR));
         }
