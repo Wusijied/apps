@@ -46,15 +46,19 @@ def textR(x, cy, tw, t, font, color="fg", **kw):
 
 # ---- the whole look in one effect layer (connection 0), full panel height: it
 #      draws the bottom row's black ground, fuel segments and dividers too.
-#      The map hole is the slant polygon's bounding box; the shader trims it.
+#      The map hole is the slant polygon's bounding box (x8..1298, the shader's
+#      mapD top corner); the shader trims it to the slant. It was 1200 wide
+#      (right edge x1208, the pre-shift slant), which left the triangle
+#      (1208,137)-(1298,137)-(1208,318) cut see-through with no hosted map
+#      behind it: a black wedge at the map's top right (owner photo Dec 28).
 add(dict(type="sportnav", **{"class": "content"}, z=0, x=0, y=0, w=W, h=H, conn=0,
-         hole=[8, 137, 1200, 460], holeWhen="mapUp", holeInset=0,
+         hole=[8, 137, 1290, 460], holeWhen="mapUp", holeInset=0,
          holeAim=[0.5, 0.5], holeTheme="sportnav"))
 
 # ---- rev bar numerals 0..8, small, left-aligned over each segment boundary
 #      (bar x178..1634 in 8 segments of 182, y76..113)
 for i in range(9):
-    textL(178 + i * 182 - 2, 48, 44, str(i), "hx_num", "fg")
+    textL(178 + i * 182 - 2, 56, 44, str(i), "hx_num", "fg")  # cy56: numerals hug the bar (owner Dec 28: too high)
 textR(1634, 128, 170, "RPM x 1000", "hx_rpm", "dim")
 
 # ---- speed, large italic at the panel's top right, unit beneath
@@ -70,6 +74,28 @@ textL(1531, 419, 150, "BOOST", "hx_lab", "label")
 textR(1833, 428, 240, "{{boost}} {{u:boostLc}}", "r_label", "fg")
 textL(1531, 501, 170, "OIL TEMP", "hx_lab", "label")
 textR(1833, 510, 240, "{{oil}} {{u:temp}}", "r_label", "fg")
+
+# ---- BC page 1: now playing filling the whole map polygon (owner Dec 28:
+#      same as the other themes, sized up for the big frame). BC short press
+#      cycles map (page 0) <-> music (page 1); the shader swaps the fake map
+#      for a deep-blue plate on page 1 and hud.js keeps the hosted-map hole
+#      shut there. Wash = paintSportNavSail (shape sportnavmap), masked to
+#      the polygon; cover art 240px left, title/artist/lyric/progress right.
+P1 = "bcPage:sportnav:1"
+add(dict(type="mcover", shape="sportnavmap", x=8, y=137, w=1290, h=460, z=5, conn=1,
+         showWhen=P1 + "&media"))
+textL(420, 195, 340, "NOW PLAYING", "m_label", "label", showWhen=P1)
+add(dict(type="mediaart", x=110, y=217, w=240, h=240, z=6, conn=1, radius=12,
+         showWhen=P1 + "&media"))
+add(dict(type="icon", x=182, y=289, w=96, h=96, icon="note", color="accent", conn=1,
+         showWhen=P1 + "&!media"))
+textL(420, 262, 700, "{{mediaTitle}}", "v_title", "fg", showWhen=P1, glow=1, ellipsis=True)
+textL(420, 312, 700, "{{mediaArtist}}", "r_label", "label", showWhen=P1, ellipsis=True)
+textL(420, 392, 700, "{{mediaLyric:18}}", "v_title", "fg", showWhen=P1, glow=1, rate=240)
+add(dict(type="mcprog", x=420, y=470, w=560, h=12, z=6, conn=1, showWhen=P1))
+textL(420, 506, 110, "{{mediaElapsed}}", "r_label", "dim", showWhen=P1)
+textR(980, 506, 110, "{{mediaLeft}}", "r_label", "dim", showWhen=P1)
+text(700, 337, 460, 28, "NOTHING PLAYING", "hx_lab", "label", showWhen=P1 + "&!media")
 
 # ---- SPORT badge word (shader draws trapezoid + checkered flag at x812..864)
 text(955, 619, 320, 28, "{{mode}}", "hx_mode", "fg")
@@ -91,6 +117,7 @@ textL(1752, 686, 76, "{{ambient}}", "w_val", "fg", stripRow="r")
 textL(1828, 690, 52, "{{u:temp}}", "m_label_lg", "dim", stripRow="r")
 
 layout = {"schemaVersion": 2, "name": "Sport Nav", "theme": "sportnav", "mapLive": True,
+          "_bcPages": 2,
           "_about": "Sport Nav, from the owner's reference picture (Dec 16 2026), measured x1.373: "
                     "segmented rev bar x178..1634 y76..113 (red from 7), slant-edged map y137..597 "
                     "(procedural streets, river, glowing route and arrow in the shader, cut "

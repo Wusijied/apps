@@ -650,8 +650,10 @@ function paintId8Sail(cover, w, h, gx, gy) {
     return out;
 }
 // Sport Nav now-playing (BC page 1): the same blurred cover wash, filling the WHOLE map
-// polygon (x14, y172..597, right edge slanting (1270,172)->(1133,597) — shaders.js mapD),
+// polygon (x8, y137..597, right edge slanting (1298,137)->(1069,597) — shaders.js mapD),
 // so the wash meets the map frame line on every side and never spills into the light bands.
+// (The slant here was the pre-shift (1208,137)->(961,597), leaving the same unfilled
+// triangle at the top right as the hosted-map hole had; owner photo Dec 28 2026.)
 function paintSportNavSail(cover, w, h, gx, gy) {
     const out = Buffer.alloc(w * h * 4, 0);
     if (!cover || !cover.data || w < 2 || h < 2) return out;
@@ -667,7 +669,7 @@ function paintSportNavSail(cover, w, h, gx, gy) {
         for (let x = 0; x < w; x++) {
             const sx = gx + x, sy = gy + y, p = ((y >> 1) * bw + (x >> 1)) * 3, q = (y * w + x) * 4;
             const d = Math.max(137 - sy, sy - 597, 8 - sx,
-                hp(sx, sy, 1208, 137, 961, 597));
+                hp(sx, sy, 1298, 137, 1069, 597));
             if (d > 0) continue;
             const mask = Math.min(1, -d / 6);
             out[q]     = Math.round(blur[p]     * 0.58);
@@ -3163,7 +3165,7 @@ class HudApp {
             c.uniform(ref, 'u_pw', [-1, -1, 0, 0]);
         } else if (w.type === 'sportnav') {
             // Sport Nav: segmented rev bar, map polygon (BC page 0: procedural, or cut
-            // see-through for the hosted map; pages 1/2 now playing / tyres+trip over a deep-blue
+            // see-through for the hosted map; page 1 now playing over a deep-blue
             // fill), slanted speed/gear/boost/oil panel, SPORT badge. u_gv.z is the BC page.
             c.uniform(ref, 'u_size', [w.w, w.h]);
             const [redFrom] = this._redMarks(MVIEW_RPM);
@@ -4770,7 +4772,9 @@ class HudApp {
             const rFrac = isNum(rpm) ? q(rpm / MVIEW_RPM) : -1;
             const [rf] = this._redMarks(MVIEW_RPM);
             const flash = this._shiftNow(now)[1] > 0.5 ? 1 : 0;
-            const hole = this._hole(w)[2] > 0 ? 1 : 0;
+            // the hosted-map hole only opens on BC page 0; page 1 is now playing
+            // over the whole polygon, the map must not show through the wash
+            const hole = page === 0 && this._hole(w)[2] > 0 ? 1 : 0;
             const key = [rFrac, rf, flash, hole, gv[0], gv[1], page, gv[3]].join('|');
             if (!force && key === x.last) return;
             x.last = key;

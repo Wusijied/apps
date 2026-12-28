@@ -3358,9 +3358,12 @@ void main() {
     float warm = exp(-max(d - RF - 60.0, 0.0) / 45.0) * step(d, RF + 200.0);
     bool mapOn = u_hole.z > 0.0;
     float ma = 0.0, vis = 1.0;
-    // --- the pods
-    for (int i = 0; i < 2; i++) {
-        bool right = i == 1;
+    // --- the pods: one pass for the side this pixel is on (the pods never overlap:
+    // centres 2*PDX apart, radius PR, 2*PDX > 2*(PR+30)). Drawing both pods per
+    // pixel doubled this layer's loop load to 10875 and the KOMBI dropped the whole
+    // theme to black on switching (owner's G38, Dec 28 2026); one pass halves it.
+    for (int i = 0; i < 1; i++) {
+        bool right = p.x >= C.x;
         if (!right && u_panel.y > 0.5) continue;
         vec2 q = p - vec2(C.x + (right ? PDX : -PDX), PY);
         float rp = length(q);
@@ -5254,7 +5257,7 @@ void main() {
 const SPORTNAV = `// Sport Nav: a navigation-led sport cluster (owner's reference picture, Dec 16 2026), geometry
 // measured off the 1398x524 picture x1.373. One whole-panel effect layer, GLSL ES 1.00, 1920x720.
 // Top: segmented rev bar x178..1634 y76..113, red from 7. Left: map polygon y137..597, right edge
-// slanting (1208,137)->(961,597) (procedural streets / river / route / arrow; u_st.w cuts it
+// slanting (1298,137)->(1069,597) (procedural streets / river / route / arrow; u_st.w cuts it
 // see-through for the hosted Waze map). Right: slanted panel (1387,158)->(1881,158)->(1881,545)->
 // (1835,590)->(1009,590) for speed, gear, boost and oil, split from the map by blue/red bands.
 // SPORT badge x659..1099 y597..638. Bottom row y652..720: fuel segment bar and dividers here,
@@ -5294,7 +5297,9 @@ float streets(float u, float spacing, float w) {
     return cov(d - w);
 }
 
-// map polygon: y137..597, left x8, right edge (1208,137)->(961,597)
+// map polygon: y137..597, left x8, right edge (1298,137)->(1069,597); the hosted
+// map's hole rect is this polygon's bounding box (gen_sportnav.py), so the whole
+// polygon has map behind it — a narrower rect left a black triangle top right.
 float mapD(vec2 p) {
     return max(max(137.0 - p.y, p.y - 597.0),
                max(8.0 - p.x, hp(p, vec2(1298.0, 137.0), vec2(1069.0, 597.0))));
@@ -5393,15 +5398,27 @@ void main() {
     vec2 p = v_uv * u_size;
     vec4 acc = vec4(0.0, 0.0, 0.0, 1.0);
 
-    // ---- the map (or the hole for the real one) ----
+    // ---- the map (or the hole for the real one); BC page 1 (u_gv.z) is now
+    //      playing over the whole polygon: deep-blue plate under the cover
+    //      wash / art / text widgets, no fake streets (owner Dec 28 2026) ----
     float dMap = mapD(p);
-    if (u_st.w < 0.5) {
+    if (u_gv.z > 0.5) {
+        vec3 plate = mix(vec3(0.006, 0.055, 0.15), vec3(0.002, 0.020, 0.06),
+                         clamp((p.x - 8.0) / 1290.0 * 0.6 + (p.y - 137.0) / 460.0 * 0.4, 0.0, 1.0));
+        plate += vec3(0.015, 0.08, 0.19) * exp(-abs(p.x - 420.0) / 160.0);
+        put(acc, plate, cov(dMap) * 0.98);
+    } else if (u_st.w < 0.5) {
         vec4 m = finP(fakeMap(p));
         m.a *= cov(dMap);
         acc = over(m, acc);
         put(acc, vec3(0.0), (sstep(80.0, 8.0, p.x) * 0.55 + sstep(535.0, 597.0, p.y) * 0.35) * cov(dMap));
     }
     put(acc, CYAN, cov(abs(dMap + 1.0) - 0.8) * 0.55);
+    // BC page dots, bottom left inside the polygon
+    float dot0 = cov(length(p - vec2(70.0, 565.0)) - 5.0);
+    float dot1 = cov(length(p - vec2(100.0, 565.0)) - 5.0);
+    put(acc, CYAN, (u_gv.z > 0.5 ? dot1 : dot0) * 0.9);
+    put(acc, vec3(0.35, 0.45, 0.60), (u_gv.z > 0.5 ? dot0 : dot1) * 0.55);
 
     // ---- blue / red diagonal light bands hugging the panel slant (edge s=1387) ----
     float s = p.x + (p.y - 158.0) * 0.875;
@@ -5460,7 +5477,10 @@ void main() {
     float seg = floor(t * 8.0);
     float cut = fract(t * 8.0);
     float gap = step(0.02, cut) * step(cut, 0.98);
-    float lit = step(seg + 0.5, u_st.x * 8.0) * step(0.0, u_st.x);
+    // continuous fill (owner Dec 28: whole-segment jumps, no transition): the
+    // lit edge sits at the exact rpm fraction inside a segment, softened ~8px;
+    // rpm itself arrives exp-smoothed (rpmF, tau 120ms) so the edge glides.
+    float lit = clamp((u_st.x - t) * 1456.0 / 8.0 + 0.5, 0.0, 1.0) * step(0.0, u_st.x);
     float redSeg = step(u_st.y * 8.0 - 0.5, seg);
     vec3 barCol = mix(vec3(0.015, 0.14, 0.26), mix(BLUE, CYAN, sstep(113.0, 76.0, p.y)), lit);
     barCol = mix(barCol, mix(vec3(0.35, 0.02, 0.04), RED, max(lit, 0.55)), redSeg);

@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 28 2026
+
+- **Cluster Themes 0.23.5:** Sport Nav rev bar fills continuously to the actual revs (was whole-segment steps; ~8 px soft edge, red zone from 7 kept) and the 0-8 numerals sit lower, close to the bar (owner photo Dec 28 2026). The map window now fills the triangle at the map's top-right (hole widened to the polygon bbox x8..1298; map zoom ~+7.5%), and the music cover wash slant moved with it. BC short-press cycles two pages: map, then a full-frame now-playing page in the big map frame (240x240 cover, title/artist, lyrics, progress + times; hosted map hole opens on the map page only). Giallo no longer blacks the whole cluster on switching: the GIBASE layer drew both pods per pixel (loop load 10875, past the KOMBI limit — Sport Nav at 8201 holds); it now draws only the pod on the pixel's side (pods never overlap), loop load 6531, picture unchanged. Includes the unpushed 0.23.2-0.23.4 BC map hole fixes below. `node tools/check.js` passes (44 layouts, 15 test files, shader budget OK).
+
 ## Dec 23 2026
 
 - **Cluster Themes 0.23.4:** BC map hole stays closed until a host event with shown!=0 (hostShown starts false; previously undefined counted as shown, so the plate could cut open onto BMW's pentagon before the hosted video landed). Pair with carplay-mirror 0.4.15 (producer content z0 like Waze, diagnostics show version/shown/host rect).
